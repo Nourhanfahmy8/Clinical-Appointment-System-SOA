@@ -1,7 +1,7 @@
 """MediBook service skeleton — see config.py for name, port and settings."""
 
 import logging
-
+import mysql.connector
 from flask import Flask, jsonify
 from werkzeug.exceptions import HTTPException
 
@@ -24,10 +24,43 @@ def error(code, message, status):
     """The project's single error shape."""
     return jsonify({"error": {"code": code, "message": message}}), status
 
+def get_conn():
+    """Open a connection to the service's own database (config.py holds the settings)."""
+    return mysql.connector.connect(**config.DB)
 
 @app.get("/health")
 def health():
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
+
+
+@app.get("/api/billing/plans/<plan_code>")
+def get_conn():
+    """Open a connection to the database (settings are in config.py)."""
+    return mysql.connector.connect(**config.DB)
+
+
+@app.get("/api/billing/plans/<plan_code>")
+def get_plan(plan_code):
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT plan_code, plan_name, coverage_percent, max_coverage "
+            "FROM insurance_plans WHERE plan_code=%s",
+            (plan_code,),
+        )
+        row = cur.fetchone()
+        cur.close()
+        if row is None:
+            return error("NOT_FOUND", f"Plan {plan_code} not found", 404)
+        return jsonify({
+            "plan_code": row[0],
+            "plan_name": row[1],
+            "coverage_percent": float(row[2]),
+            "max_coverage": float(row[3]),
+        })
+    finally:
+        conn.close()
 
 
 @app.errorhandler(Exception)
