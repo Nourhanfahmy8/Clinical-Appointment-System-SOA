@@ -32,13 +32,6 @@ def get_conn():
 def health():
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
 
-
-@app.get("/api/billing/plans/<plan_code>")
-def get_conn():
-    """Open a connection to the database (settings are in config.py)."""
-    return mysql.connector.connect(**config.DB)
-
-
 @app.get("/api/billing/plans/<plan_code>")
 def get_plan(plan_code):
     conn = get_conn()
