@@ -1,4 +1,4 @@
-# MediBook-T — Clinic Appointment System
+# MediBook-4 — Clinic Appointment System
 
 Service-Oriented Architecture team project for **IS434**.
 
@@ -6,8 +6,7 @@ A booking and billing system for a private clinic: one Java JSP web application 
 gateway) and five Python Flask microservices. Each service owns its tables and runs on its own
 port; services talk only over REST with JSON.
 
-> **Status:** planning. Structure and requirements are in place; application code is being
-> written phase by phase.
+> **Status:** Phase 1 (foundations) in progress.
 >
 > Full specification: [`docs/PRD.md`](docs/PRD.md)
 
@@ -15,17 +14,24 @@ port; services talk only over REST with JSON.
 
 ## Team parameters
 
-Set by the team number `T`, registered on Google Classroom (deadline **Thu 26 Nov 2026**).
+Assigned on Google Classroom: **`T = 4`** (30 Nov 2026).
 
-| Parameter | Formula | Current (`T = 0`) | Example (`T = 7`) |
-|---|---|---|---|
-| Clinic name | `MediBook-T` | `MediBook-0` | `MediBook-7` |
-| Booking fee (EGP, never insured) | `20 + T` | `20.00` | `27.00` |
-| Loyalty threshold (completed visits) | `3 + (T mod 3)` | `3` | `4` |
-| Loyalty discount | `10%` | `10%` | `10%` |
+| Parameter | Formula | Value (`T = 4`) |
+|---|---|---|
+| Clinic name | `MediBook-T` | `MediBook-4` |
+| Booking fee (EGP, never insured) | `20 + T` | `24.00` |
+| Loyalty threshold (completed visits) | `3 + (T mod 3)` | `4` |
+| Loyalty discount | `10%` | `10%` |
 
 `T` appears in exactly one place per unit — one constant in each `config.py` and one key in the
 web app's `config.properties`. Everything else is derived. Using another team's values scores zero.
+
+## Implementation approach
+
+**Official:** `mysql-connector-python` with hand-written, parameterized SQL.
+
+The optional Lab 08 stack (SQLAlchemy, Flask-Migrate, Flask-RESTful) is **not** used; it earns no
+extra marks. The comparison and the reasons are in PRD §5.5.
 
 ---
 
@@ -61,7 +67,7 @@ Each service folder contains exactly three files: `app.py`, `config.py`, `requir
 ## Repository layout
 
 ```
-medibook-T/
+medibook-4/
 ├── README.md
 ├── Dockerfile                  one image for all five services
 ├── docker-compose.yml          MySQL + the five services
@@ -77,9 +83,9 @@ medibook-T/
 │   ├── billing/
 │   ├── patient/
 │   └── notification/
-├── webapp/
+├── webapp/                     the JSP/Servlet project (owner O6)
 └── postman/
-    └── medibook-T.postman_collection.json
+    └── medibook-4.postman_collection.json
 ```
 
 ---
@@ -97,8 +103,12 @@ mysql -u root -p < database/schema.sql
 mysql -u root -p < database/sample_data.sql
 ```
 
-Creates `clinic_system`, the six tables, the limited `clinic_user` account, 5 doctors, 20 slots
-and 3 insurance plans.
+This creates `clinic_system`, the seven tables, the limited `clinic_user` account
+(`SELECT, INSERT, UPDATE` only — no `DELETE`), 5 doctors, 20 slots and 3 insurance plans.
+
+Slots are seeded for **today and tomorrow**, so the doctor dashboard's default date is never
+empty. Re-import the two scripts (or run `docker compose down -v` for Docker) before a demo to
+move the slots onto the demo day.
 
 Patients are **never inserted with SQL** — register them through the API so passwords are hashed:
 
@@ -110,7 +120,7 @@ curl -X POST http://localhost:5004/api/patients/register \
 ```
 
 Create at least three patients: no insurance, `BASIC`, and `GOLD` — plus one with
-`completed_visits` above the loyalty threshold.
+`completed_visits` above the loyalty threshold (4).
 
 ### 2. Services
 
@@ -141,8 +151,8 @@ Open `webapp/` in NetBeans/IntelliJ/Eclipse, deploy to Tomcat 10.x, browse to
 
 ### 4. Postman
 
-Import `postman/medibook-T.postman_collection.json` and set `base_appointment`, `base_doctor`,
-`base_billing`, `base_patient`, `base_notification`.
+The collection is assembled in Phase 2 as `postman/medibook-4.postman_collection.json`. Import
+it and set `base_appointment`, `base_doctor`, `base_billing`, `base_patient`, `base_notification`.
 
 ### 5. Docker (optional)
 
@@ -156,17 +166,19 @@ docker compose logs -f appointment
 ```
 
 Services listen on the same ports (5001–5005), so Postman and the web app work unchanged.
-Reset the database with `docker compose down -v`.
+Reset the database and re-seed with `docker compose down -v`.
 
 How it fits together:
 
 - `Dockerfile` is one image definition for all five services; compose passes `SERVICE_DIR`.
 - `config.py` reads `DB_HOST`, `SERVICE_HOST` and the peer URLs from environment variables.
   The defaults are the local values, so `python app.py` still works without Docker.
-- `docker/initdb/03-grant.sql` adds `clinic_user@'%'`, because a container connects from a
-  different host than `localhost`. Privileges are unchanged: `SELECT, INSERT, UPDATE`.
-- MySQL runs `schema.sql`, then `sample_data.sql`, then the grant. Those first two are
-  placeholders until O2 fills them in.
+- `config.py` is copied into the image, so re-run `docker compose up -d --build` after editing
+  it (for example when `T` changes).
+- `schema.sql` creates `clinic_user@'localhost'`; `docker/initdb/03-grant.sql` adds the same
+  limited account for `'%'`, because a container connects from a different host than `localhost`.
+  Privileges are identical: `SELECT, INSERT, UPDATE`.
+- MySQL runs `schema.sql`, then `sample_data.sql`, then the grant.
 - The web app is not in the compose file yet; it needs the JSP project from O6.
 
 ---
@@ -188,12 +200,12 @@ How it fits together:
 
 | Phase | Window | Deadline | Scope |
 |---|---|---|---|
-| 1 — Foundations | 22 Nov – 2 Dec | Wed 2 Dec | Database, Doctor, Patient, Billing plans, `/health`, JSP register/login/index/slots |
-| 2 — Booking | 3 – 10 Dec | Thu 10 Dec | Billing quote + invoices, Appointment book, Notification, JSP book/confirmation, Postman |
-| 3 — Full system | 11 – 18 Dec | Fri 18 Dec | Cancel/complete, compensation + 503, my-appointments/error, doctor dashboard, reschedule |
+| 1 — Foundations | 22 Nov – 6 Dec | Sun 6 Dec | Database, Doctor, Patient, Billing plans, `/health`, JSP register/login/index/slots |
+| 2 — Booking | 7 – 14 Dec | Mon 14 Dec | Billing quote + invoices, Appointment book, Notification, JSP book/confirmation, Postman |
+| 3 — Full system | 15 – 18 Dec | Fri 18 Dec | Cancel/complete, compensation + 503, my-appointments/error, doctor dashboard, README; reschedule is optional bonus |
 | Discussion | 19 – 24 Dec | team slot | Live demo + individual questions |
 
-Every phase is submitted as a public repo link plus `medibook-T-phaseN.zip`.
+Every phase is submitted as a public repo link plus `medibook-4-phaseN.zip`.
 
 Acceptance gates, the 503 matrix, and all design decisions are in
 [`docs/PRD.md`](docs/PRD.md) §16, §19 and §23.

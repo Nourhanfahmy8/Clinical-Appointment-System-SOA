@@ -114,7 +114,7 @@ There is **no doctor login**. `doctor.jsp` is an operational page reachable by a
 ### 4.1 In scope
 
 - 6 deployable units: 1 JSP/Servlet app on Tomcat 10, 5 Flask services.
-- 1 MySQL 8 database `clinic_system` with 6 tables, each owned by exactly one service.
+- 1 MySQL 8 database `clinic_system` with 7 tables, each owned by exactly one service.
 - 23 required REST endpoints (including `/health` on all five services and F1) plus 1 optional bonus endpoint (F2 reschedule).
 - 10 JSP pages and their servlets.
 - A Postman collection covering every endpoint and every listed error case.
@@ -251,7 +251,7 @@ Full DDL and seed data: [Appendix B](#appendix-b--database-ddl-and-seed-data).
 
 ### 7.3 Seed data rules
 
-- 5 doctors, 4 slots per doctor (20 slots), 3 insurance plans — inserted by SQL.
+- 5 doctors, 4 slots per doctor (20 slots), 3 insurance plans — inserted by SQL. Slots are seeded for `CURDATE()` and `CURDATE() + 1 day` so the F1 dashboard's default date is never empty; re-import before a demo to move them onto the demo day.
 - **Patients are never inserted by SQL.** Create at least 3 via `POST /api/patients/register` so passwords are hashed: one with no insurance, one on `BASIC`, one on `GOLD`.
 - Seed one patient with `completed_visits` above the loyalty threshold to demo the discount (set via `PUT /api/patients/{id}/visits` or direct SQL as admin).
 
@@ -1095,12 +1095,12 @@ Record the answer in the README when decided. Defaults below are recommended.
 
 | # | Decision | Default recommendation | Owner | Due |
 |---|---|---|---|---|
-| D1 | Shape of `PUT /patients/{id}/visits` response | `{"patient_id":3,"completed_visits":6}` | O4 | Phase 1 |
+| D1 | Shape of `PUT /patients/{id}/visits` response | **Decided:** `{"patient_id":3,"completed_visits":6}` — implemented | O4 | Phase 1 |
 | D2 | Order in `complete`: Patient call before or after commit | Before commit, so a Patient outage doesn't lose a visit | O1 | Phase 3 |
 | D3 | Cancel with Billing down | Status change wins; log the invoice mismatch; return 200 | O1 | Phase 3 |
 | D4 | Patient names in F1 | JSP calls Patient per row (§14.6) | O6 | Phase 3 |
 | D5 | Appointment list enrichment | Raw canonical object; JSP enriches | O1/O6 | Phase 2 |
-| D6 | Login email case sensitivity | Case-insensitive (store lowercase) | O4 | Phase 1 |
+| D6 | Login email case sensitivity | **Decided:** case-insensitive (stored lowercase) — implemented | O4 | Phase 1 |
 | D7 | `GET /api/appointments` when both `patient_id` and `doctor_id`+`date` given | `patient_id` wins; document it | O1 | Phase 3 |
 | D8 | Money rounding mode | `Decimal` + `ROUND_HALF_UP`, quantize each step | O3 | Phase 2 |
 | D9 | Reschedule when the new slot equals the old slot | `400 VALIDATION_ERROR` | O1 | Phase 3 |
@@ -1168,7 +1168,7 @@ http.timeout.seconds=3
 ## Appendix B — Database DDL and seed data
 
 ```sql
-CREATE DATABASE clinic_system;
+CREATE DATABASE IF NOT EXISTS clinic_system;
 USE clinic_system;
 
 -- Doctor & Schedule Service
@@ -1259,10 +1259,10 @@ INSERT INTO slots (doctor_id, slot_date, start_time)
 SELECT d.doctor_id, t.slot_date, t.start_time
 FROM doctors d
 CROSS JOIN (
-  SELECT '2026-12-27' AS slot_date, '10:00:00' AS start_time
-  UNION ALL SELECT '2026-12-27', '10:30:00'
-  UNION ALL SELECT '2026-12-28', '11:00:00'
-  UNION ALL SELECT '2026-12-28', '11:30:00'
+  SELECT CURDATE() AS slot_date, '10:00:00' AS start_time
+  UNION ALL SELECT CURDATE(), '10:30:00'
+  UNION ALL SELECT CURDATE() + INTERVAL 1 DAY, '11:00:00'
+  UNION ALL SELECT CURDATE() + INTERVAL 1 DAY, '11:30:00'
 ) t;
 
 INSERT INTO insurance_plans (plan_code, plan_name, coverage_percent, max_coverage) VALUES

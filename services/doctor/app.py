@@ -1,7 +1,6 @@
 """MediBook service skeleton — see config.py for name, port and settings."""
 
 import mysql.connector
-from mysql.connector import Error
 from datetime import datetime
 
 import logging

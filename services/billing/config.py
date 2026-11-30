@@ -9,7 +9,7 @@ def env(name, default):
 
 
 # --- Team parameters (the only place T appears) ---
-TEAM_NUMBER = 0
+TEAM_NUMBER = 4
 
 CLINIC_NAME       = f"MediBook-{TEAM_NUMBER}"
 BOOKING_FEE       = 20 + TEAM_NUMBER          # EGP, never covered by insurance
