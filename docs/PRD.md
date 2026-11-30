@@ -4,16 +4,19 @@
 
 | Field | Value |
 |---|---|
-| Document version | 1.0 |
-| Status | Draft for team review |
-| Date | 24 November 2026 |
+| Document version | 1.1 |
+| Status | Active — reflects project document V2 (30 Nov 2026) |
+| Date | 30 November 2026 |
 | Course | IS434 Service-Oriented Architecture |
 | Weight | 15 marks of the course grade (graded out of 100) |
 | Final submission | Friday 18 December 2026, 11:59 PM |
 | Live discussion | Week starting Saturday 19 December 2026 |
-| Repo name | `medibook-T` |
-| Team number | `T = <assigned>` (expected by Thu 26 Nov 2026) |
-| Owners | 6 members — one per service + one for the JSP app (see §13) |
+| Repo name | `medibook-4` |
+| Team number | **`T = 4`** (assigned 30 Nov 2026) |
+| Implementation approach | Official — `mysql-connector-python` + hand-written SQL (see §5.5) |
+| Owners | 6 members — one per service + one for the JSP app (see §18) |
+
+> **Changes in v1.1.** Phase 1 moved to **Sun 6 Dec** and Phase 2 to **Mon 14 Dec**; Phase 3 keeps Fri 18 Dec but its window shrank to 15–18 Dec. **F2 reschedule is now optional and earns up to 5 bonus marks**; F1 stays required and is graded at 4 marks on its own. A new optional implementation route (Lab 08: SQLAlchemy / Flask-Migrate / Flask-RESTful) is permitted but not used — see §5.5. Team parameters are now fixed at `T = 4`.
 
 > **How to use this document.** Every requirement has an ID (`FR-…`), an owning role, and a phase. A requirement is "done" only when its acceptance criteria pass in Postman *and* in the browser, the owner has committed it, and a buddy has reviewed it. §19 maps every graded item to its requirement IDs.
 
@@ -55,13 +58,13 @@
 
 ## 1. Executive summary
 
-**MediBook** is a booking and billing system for a private clinic. Patients register, browse doctors, pick a free time slot, book an appointment, see the price after loyalty discount and insurance coverage, receive a confirmation, and can cancel or reschedule later. Doctors use a dashboard to mark visits complete.
+**MediBook** is a booking and billing system for a private clinic. Patients register, browse doctors, pick a free time slot, book an appointment, see the price after loyalty discount and insurance coverage, receive a confirmation, and can cancel later — and, as an optional bonus, reschedule. Doctors use a dashboard to mark visits complete.
 
 The system is deliberately split into **one Java JSP web application** (UI plus API gateway) and **five Python Flask microservices**, each owning its own tables and its own port. Services communicate only over REST with JSON. The project is the practical proof that a business domain can be decomposed into independently deployable services with explicit contracts and explicit failure behaviour.
 
 **Success looks like:** a logged-in patient books a slot in a browser, sees a correct price computed with the team's own parameters, receives console EMAIL/SMS output, and sees two log rows in MySQL. Stopping any single service produces clean `503 SERVICE_UNAVAILABLE` JSON instead of a crash, and a cancelled slot can be booked again by someone else.
 
-**Delivery shape:** three graded phases (20 / 40 / 20 marks) plus a 20-mark individual discussion. Phase 1 is foundations, Phase 2 is the booking spine, Phase 3 is the full system with compensation, cancel/complete, reschedule and the doctor dashboard.
+**Delivery shape:** three graded phases (20 / 40 / 20 marks) plus a 20-mark individual discussion. Phase 1 is foundations, Phase 2 is the booking spine, Phase 3 is the full system with compensation, cancel/complete, the doctor dashboard and — optionally, for bonus marks — reschedule.
 
 ---
 
@@ -97,7 +100,7 @@ A private clinic books appointments by phone. Reception cannot see which slots a
 
 | Persona | Needs | Touches |
 |---|---|---|
-| **Patient** (primary) | Register, log in, find a doctor, see free slots, know the price before confirming, cancel or reschedule | `register`, `login`, `index`, `slots`, `book`, `confirmation`, `my-appointments` |
+| **Patient** (primary) | Register, log in, find a doctor, see free slots, know the price before confirming, cancel (and reschedule, if F2 is built) | `register`, `login`, `index`, `slots`, `book`, `confirmation`, `my-appointments` |
 | **Doctor** (secondary, unauthenticated in this scope) | See today's list of patients and mark visits complete | `doctor.jsp` |
 | **Receptionist / demo operator** | Run the system live, demonstrate failure handling | Postman, console output, MySQL |
 | **Grader** | Verify contracts, error codes, and that each member understands the system | Postman collection, README, live Q&A |
@@ -112,7 +115,7 @@ There is **no doctor login**. `doctor.jsp` is an operational page reachable by a
 
 - 6 deployable units: 1 JSP/Servlet app on Tomcat 10, 5 Flask services.
 - 1 MySQL 8 database `clinic_system` with 6 tables, each owned by exactly one service.
-- 24 REST endpoints (including `/health` on all five services and F1/F2).
+- 23 required REST endpoints (including `/health` on all five services and F1) plus 1 optional bonus endpoint (F2 reschedule).
 - 10 JSP pages and their servlets.
 - A Postman collection covering every endpoint and every listed error case.
 - README with members, ownership, and run instructions.
@@ -132,6 +135,7 @@ The team builds **only what the brief asks for**. The following are explicitly n
 | Mock/stub server | Not required; integration happens as services land |
 | Contract files, CODEOWNERS, PR templates, issue labels | Not graded — commit history is the only required evidence |
 | Docker, CI, unit-test suite | Not required; Postman plus manual E2E is the specified testing approach |
+| Lab 08 tooling (SQLAlchemy, Flask-Migrate, Flask-RESTful) | Optional per V2 §3 and worth no extra marks; the official approach is already in place — see §5.5 |
 | Pagination, caching, retries | Not required; one clinic, demo-scale data |
 
 Anything not on this list but not in §4.1 should be assumed out of scope.
@@ -184,22 +188,41 @@ The call graph contains two cycles. They are safe only if these rules hold:
 
 Each service runs SQL **only** on its own tables. Cross-service data is obtained by HTTP call. There are **no foreign keys across services**; cross-service IDs are plain integers verified by calling the owning service. Reading another service's table directly scores zero for that endpoint.
 
+### 5.5 Implementation approach
+
+The brief permits two implementations of the same system (V2 §3). The team uses the **official approach**: `mysql-connector-python` with hand-written, parameterized SQL, exactly as the brief's own examples do.
+
+| Concern | Official (chosen) | Lab 08 (not used) |
+|---|---|---|
+| Database access | `mysql-connector-python`, SQL by hand | SQLAlchemy ORM (`db.Model`, `db.session`) |
+| Schema | `database/schema.sql` | `models.py` + `migrations/` |
+| Seed data | `database/sample_data.sql` | `seed.py` |
+| Endpoints | one function per route (`@app.route`) | one `Resource` class per URL (`Api.add_resource`) |
+| Validation | explicit checks returning §8.2 errors | `reqparse`, which must be re-shaped to §8.2 |
+| Migration table | not applicable | `alembic_version_<service>` |
+| DB user grants | `SELECT, INSERT, UPDATE` | + `CREATE, ALTER, INDEX, REFERENCES` |
+| Extra packages | — | `flask-sqlalchemy`, `flask-migrate`, `flask-restful`, `pymysql` |
+
+**Why the official approach.** It is already implemented for Doctor, Patient and Billing; it needs no extra packages; it keeps the DB user at the minimum privilege level; and it avoids Flask-RESTful's `{"message": …}` error shape, which would have to be wrapped on every endpoint to keep §8.2. Lab 08 earns **no additional marks** (V2 §3).
+
+**If the team ever reverses this decision**, all five services switch together — never a mix — and these change with them: `requirements.txt`, the Docker init path (run `flask db upgrade` at start instead of importing `schema.sql`), the DB grants, the error handler, and the file layout in §21.2. The README must state which approach is used; this is a submission requirement.
+
 ---
 
 ## 6. Team parameters and configuration
 
 These values make each team's system unique. Using another team's values scores **zero** for the affected parts. They must match everywhere: code, console output, invoices, README.
 
-| Parameter | Formula | Example `T = 7` |
+| Parameter | Formula | Value at `T = 4` |
 |---|---|---|
-| Clinic name | `MediBook-T` | `MediBook-7` |
-| Booking fee (EGP, never insured) | `20 + T` | `27.00` |
+| Clinic name | `MediBook-T` | `MediBook-4` |
+| Booking fee (EGP, never insured) | `20 + T` | `24.00` |
 | Loyalty threshold (completed visits) | `3 + (T mod 3)` | `4` |
 | Loyalty discount | `10%` | `10%` |
 
-**Implementation rule:** store `T` in exactly **one** place per deployable unit — one constant in each service's `config.py` and one key in the JSP app's `config.properties`. Derive `CLINIC_NAME`, `BOOKING_FEE` and `LOYALTY_THRESHOLD` from `T` at startup. Never re-type `27.00` or `MediBook-7` anywhere.
+**Implementation rule:** store `T` in exactly **one** place per deployable unit — one constant in each service's `config.py` and one key in the JSP app's `config.properties`. Derive `CLINIC_NAME`, `BOOKING_FEE` and `LOYALTY_THRESHOLD` from `T` at startup. Never re-type `24.00` or `MediBook-4` anywhere.
 
-**Until `T` is assigned (deadline Thu 26 Nov):** set `T = 0` and build against it. Changing it later must be a one-line edit per service with no other code changes.
+**Team number is fixed at `T = 4`** (assigned 30 Nov 2026). Every service's `config.py` and the web app's `config.properties` must hold `4`, not `0`.
 
 ---
 
@@ -377,7 +400,7 @@ Call `conn.commit()` after **every** `INSERT`/`UPDATE`. Close cursors and connec
 
 ### FR-DOC-08 Service layout and conventions (applies to every service)
 
-Each service is **exactly three files**, as the brief requires. No shared packages, no helper modules, no extra tooling:
+Each service is **exactly three files under the official approach** (§5.5), as the brief requires. No shared packages, no helper modules, no extra tooling:
 
 ```
 services/<name>/
@@ -390,6 +413,8 @@ services/<name>/
 - `app.py` defines its own `/health` route and one small `error()` helper that produces the §8.2 envelope — five lines inline, not a shared module.
 - Outbound calls use `requests` with `timeout=3` written inline where the call happens.
 - Nothing else is added to a service folder: no `db.py`, no `errors.py`, no `client.py`.
+
+*(Under the optional Lab 08 route the folder also holds `models.py`, `extensions.py`, `resources.py`, `seed.py` and `migrations/`; the team does not use that route — see §5.5.)*
 
 **Project structure is created once by O1** (team leader) for all five services in Phase 1, as `/health`-only stubs. Each owner then fills in only their own `app.py`.
 
@@ -421,7 +446,7 @@ services/<name>/
 
 ### FR-PAT-03 `GET /api/patients/{patient_id}`
 
-- **Returns:** `200` + profile (id, name, email, phone, `insurance_plan_code`, `completed_visits`).
+- **Returns:** `200` + profile (`patient_id`, `id`, name, email, phone, `insurance_plan_code`, `completed_visits`). `patient_id` and `id` carry the same value (D11), so the brief's wording and our internal naming both hold.
 - **Errors:** `404 NOT_FOUND`.
 - **Consumers:** Billing (plan + visits), Notification (name/email/phone), Appointment (existence check).
 
@@ -468,7 +493,7 @@ services/<name>/
   ```json
   {"patient_id": 3, "doctor_id": 1, "consultation_fee": 600.00,
    "loyalty_discount": 60.00, "insurance_plan": "GOLD",
-   "insurance_covered": 432.00, "booking_fee": 27.00, "total": 135.00}
+   "insurance_covered": 432.00, "booking_fee": 24.00, "total": 132.00}
   ```
   `insurance_plan` is the plan **code** or `null` when the patient has no insurance.
 - **Errors:** `400 VALIDATION_ERROR`, `404 NOT_FOUND` (patient or doctor missing), `503 SERVICE_UNAVAILABLE`.
@@ -510,7 +535,7 @@ services/<name>/
 
 ## 12. Functional requirements — Appointment (5001)
 
-**Owner:** O1 · **Phase:** 2 (book + GET) + 3 (cancel, complete, reschedule, F1 query) · **Calls:** Patient, Doctor, Billing, Notification · **Graded:** 12 + 4 + share of 4
+**Owner:** O1 · **Phase:** 2 (book + GET) + 3 (cancel, complete, F1 query; reschedule is bonus) · **Calls:** Patient, Doctor, Billing, Notification · **Graded:** 12 + 4 + share of 4
 
 ### FR-APT-01 `POST /api/appointments/book`
 
@@ -521,7 +546,7 @@ Follows §16.1 exactly. Body: `patient_id`, `doctor_id`, `slot_id`, `reason`.
   {"appointment_id": 15, "status": "CONFIRMED",
    "doctor": {"doctor_id": 1, "name": "Dr. Mona Khaled", "room": "A-101"},
    "slot": {"slot_id": 2, "slot_date": "2026-12-27", "start_time": "10:30"},
-   "invoice": {"total": 135.00, "insurance_covered": 432.00, "booking_fee": 27.00},
+   "invoice": {"total": 132.00, "insurance_covered": 432.00, "booking_fee": 24.00},
    "notification": "SENT"}
   ```
   `notification` is `"SENT"` or `"FAILED"` — never an error, never `null`.
@@ -589,9 +614,9 @@ List endpoints return this shape; display enrichment (doctor name, room, slot da
 - **Console format:**
   ```
   EMAIL TO: sara@example.com
-  Subject: [MediBook-7] Appointment #15 confirmed
-  Body: Dear Sara, your appointment with Dr. Mona Khaled is on 2026-12-27 at 10:30, room A-101. Amount due: 135.00 EGP.
-  SMS TO: 01098765432 | MediBook-7: Appt #15 confirmed 2026-12-27 10:30. Pay 135.00 EGP.
+  Subject: [MediBook-4] Appointment #15 confirmed
+  Body: Dear Sara, your appointment with Dr. Mona Khaled is on 2026-12-27 at 10:30, room A-101. Amount due: 132.00 EGP.
+  SMS TO: 01098765432 | MediBook-4: Appt #15 confirmed 2026-12-27 10:30. Pay 132.00 EGP.
   ```
   The clinic name `MediBook-T` **must** come from config, not a literal. For `CANCELLED`/`COMPLETED`/`RESCHEDULED`, omit the amount or state the invoice status consistently; keep the same two-line structure.
 - **Acceptance:** booking prints both messages; exactly 2 rows in `notification_log` with the right `type`; `RESCHEDULED` works after F2.
@@ -627,7 +652,7 @@ List endpoints return this shape; display enrichment (doctor name, room, slot da
 | `slots.jsp` | Free slots for one doctor, grouped by date | `SlotServlet` → Doctor `.../slots` | 1 |
 | `book.jsp` | Booking summary + price breakdown + reason field | `QuoteServlet` → Billing quote | 2 |
 | `confirmation.jsp` | Appointment no., doctor, room, date, time, total, notification status | `BookServlet` → Appointment book | 2 |
-| `my-appointments.jsp` | Patient's appointments + Cancel / Reschedule on `CONFIRMED` | `MyAppointmentsServlet` → Patient `.../appointments`; `CancelServlet` → Appointment cancel; `RescheduleServlet` → Appointment reschedule | 3 |
+| `my-appointments.jsp` | Patient's appointments + Cancel on `CONFIRMED` (plus Reschedule if F2 is built) | `MyAppointmentsServlet` → Patient `.../appointments`; `CancelServlet` → Appointment cancel; `RescheduleServlet` → Appointment reschedule (bonus) | 3 |
 | `doctor.jsp` | One doctor's appointments for one date + "Mark completed" | `DoctorDashboardServlet` → Appointment `?doctor_id&date`; `CompleteServlet` → complete | 3 |
 | `error.jsp` | Friendly message from the service's `error.message` | used by every servlet | 3 |
 
@@ -655,7 +680,7 @@ List endpoints return this shape; display enrichment (doctor name, room, slot da
 - Check the HTTP status of **every** reply.
 - `4xx`/`5xx` → forward to `error.jsp` with the service's `error.message`. Never show a Java stack trace.
 - Connection refused / `ConnectException` / timeout → `error.jsp` with "This service is temporarily unavailable, please try again."
-- Money is rendered with 2 decimals and the currency: `135.00 EGP`.
+- Money is rendered with 2 decimals and the currency: `132.00 EGP`.
 
 ### 14.6 Enrichment policy (design decision)
 
@@ -677,7 +702,7 @@ Services store IDs; the web app is the presentation layer. Therefore:
 | FR-WEB-05 | Book page shows full price breakdown before confirming | 2 | Breakdown equals the Postman quote |
 | FR-WEB-06 | Confirmation page shows all six values incl. `notification` | 2 | Matches `201` book response |
 | FR-WEB-07 | My appointments: statuses + Cancel on `CONFIRMED` | 3 | Cancel → status `CANCELLED`, slot free again |
-| FR-WEB-08 | Reschedule button → pick another slot for the same doctor | 3 | Old slot released, new slot booked, invoice unchanged |
+| FR-WEB-08 | *(Bonus)* Reschedule button → pick another slot for the same doctor | 3 | Old slot released, new slot booked, invoice unchanged |
 | FR-WEB-09 | Doctor dashboard: date picker, patient names, Mark completed | 3 | Complete increments `completed_visits` |
 | FR-WEB-10 | `error.jsp` renders service messages and the 503 message | 3 | Stop Billing → friendly message, no stack trace |
 
@@ -685,7 +710,7 @@ Services store IDs; the web app is the presentation layer. Therefore:
 
 ## 15. Extended features F1 and F2
 
-Both are **mandatory** in Phase 3. Graded: 4 marks total.
+**F1 is required and graded at 4 marks on its own. F2 is optional and earns up to 5 bonus marks**, capped so the project mark cannot exceed 100. Build F1 first; attempt F2 only after every required item in §19.4 passes.
 
 ### 15.1 F1 — Doctor dashboard
 
@@ -700,7 +725,9 @@ Both are **mandatory** in Phase 3. Graded: 4 marks total.
 - Doctor picker (from `GET /api/doctors`), date picker (default today), table of that day's appointments with **patient names**, and a "Mark completed" button per `CONFIRMED` row calling `PUT /complete`.
 - Patient names come from Patient `GET /api/patients/{id}` per row (§14.6).
 
-### 15.2 F2 — Reschedule
+### 15.2 F2 — Reschedule (optional bonus)
+
+Skip this section if time runs short — it costs no required marks.
 
 **FR-FEA-03 `PUT /api/appointments/{appointment_id}/reschedule`** — owner O1.
 
@@ -770,9 +797,9 @@ Failure handling is **graded**. Invariants that must never break:
 
 **Recommended:** call Patient **before** committing `COMPLETED`, so a Patient outage does not silently lose a visit. Document the order you choose.
 
-### 16.4 Reschedule
+### 16.4 Reschedule (optional bonus)
 
-See §15.2. Order is reserve-new → release-old → update → notify.
+See §15.2. Order is reserve-new → release-old → update → notify. Graded only when F2 is attempted.
 
 ### 16.5 Compensation invariants
 
@@ -812,6 +839,7 @@ See §15.2. Order is reserve-new → release-old → update → notify.
 | NFR-10 | Concurrent reserve is safe | Two simultaneous requests → one 200, one 409 |
 | NFR-11 | Every response is valid JSON | Postman "Pretty" + `jq` |
 | NFR-12 | Code is explainable by its owner under questioning | Dry run with shadow partner |
+| NFR-13 | README states which implementation approach is used (V2 §3) | README contains the sentence from §5.5 |
 
 ---
 
@@ -821,12 +849,12 @@ See §15.2. Order is reserve-new → release-old → update → notify.
 
 | Role | Member | Primary component | Graded items owned | Side duties |
 |---|---|---|---|---|
-| **O1** | Ziad *(leader)* | Appointment Service (5001) | Book 12, cancel+complete 4, compensation+503 5, F2 endpoint, F1 query endpoint | Project structure: folders + `config.py`/`app.py` skeletons for all six units |
+| **O1** | Ziad *(leader)* | Appointment Service (5001) | Book 12, cancel+complete 4, compensation+503 5, F1 query endpoint, F2 endpoint *(bonus)* | Project structure: folders + `config.py`/`app.py` skeletons for all six units |
 | **O2** | `<name>` | Doctor & Schedule (5002) | Doctor 6, DB schema+data 3 | `database/schema.sql`, `sample_data.sql`, DB user |
 | **O3** | `<name>` | Billing (5003) | Billing 11 | Money test vectors |
 | **O4** | `<name>` | Patient (5004) | Patient 6 | README updates, demo script, submission zip |
 | **O5** | `<name>` | Notification (5005) | Notification 9 | Postman collection owner, 503 failure matrix |
-| **O6** | `<name>` | JSP web app (8080) | JSP 3+5+4, F1/F2 pages | `webapp/` setup, releases |
+| **O6** | `<name>` | JSP web app (8080) | JSP 3+5+4, F1 page, F2 page *(bonus)* | `webapp/` setup, releases |
 
 **Why this is fair:** O1 and O6 carry the two heaviest builds; O1's extra duty is a one-off 45-minute skeleton, O6's is its own project setup. O2 carries the lightest service but owns the whole database, which is a hard dependency for everyone. O3 and O5 sit in the middle with targeted extras.
 
@@ -870,12 +898,14 @@ Shadow duties: write the partner's Postman requests, review their PRs, and be ab
 | Phase | Window | Deadline (11:59 PM) | Marks |
 |---|---|---|---|
 | Team registration | — | **Thu 26 Nov 2026** | gate |
-| 1 — Foundations | 22 Nov – 2 Dec | **Wed 2 Dec 2026** | 20 (3 of 15) |
-| 2 — Booking | 3 – 10 Dec | **Thu 10 Dec 2026** | 40 (6 of 15) |
-| 3 — Full system | 11 – 18 Dec | **Fri 18 Dec 2026** (final) | 20 (3 of 15) |
+| 1 — Foundations | 22 Nov – 6 Dec | **Sun 6 Dec 2026** | 20 (3 of 15) |
+| 2 — Booking | 7 – 14 Dec | **Mon 14 Dec 2026** | 40 (6 of 15) |
+| 3 — Full system | 15 – 18 Dec | **Fri 18 Dec 2026** (final) | 20 (3 of 15) |
 | Discussion | 19 – 24 Dec | team slot | 20 (3 of 15) |
 
-### 19.2 Phase 1 — Foundations (deadline Wed 2 Dec)
+> Phase 3's build window is only **four days** (15–18 Dec). Phase 2 must land on Mon 14 Dec, not slip into Phase 3.
+
+### 19.2 Phase 1 — Foundations (deadline Sun 6 Dec)
 
 **Build:** database + sample data; Doctor & Schedule (all endpoints); Patient (register, login, profile, visits); Billing `GET /plans`; `/health` on all 5 services; JSP `register`, `login`, `index`, `slots`.
 
@@ -896,7 +926,7 @@ Shadow duties: write the partner's Postman requests, review their PRs, and be ab
 - [ ] No hard-coded URLs; no plaintext passwords; no cross-service table reads.
 - [ ] All six members have commits.
 
-### 19.3 Phase 2 — Booking (deadline Thu 10 Dec)
+### 19.3 Phase 2 — Booking (deadline Mon 14 Dec)
 
 **Build:** Billing (quote + invoices); Appointment book + GET endpoints; Notification service; JSP `book`, `confirmation`; Postman collection.
 
@@ -918,29 +948,29 @@ Shadow duties: write the partner's Postman requests, review their PRs, and be ab
 
 ### 19.4 Phase 3 — Full system (deadline Fri 18 Dec, final)
 
-**Build:** cancel + complete; compensation + 503 handling; Patient `/appointments`; JSP `my-appointments`, `error`; F1 doctor dashboard; F2 reschedule; README.
+**Build:** cancel + complete; compensation + 503 handling; Patient `/appointments`; JSP `my-appointments`, `error`; F1 doctor dashboard; README. **Optional bonus:** F2 reschedule.
 
 | Owner | Tasks | Exit criteria |
 |---|---|---|
-| O1 | FR-APT-04, FR-APT-05, FR-FEA-01, FR-FEA-03; full §16.5 compensation | Every row of the §16.6 matrix behaves as specified |
+| O1 | FR-APT-04, FR-APT-05, FR-FEA-01; FR-FEA-03 only if attempting F2 | Every row of the §16.6 matrix behaves as specified |
 | O2 | Support F1 slot lookups; DB reset script; final schema/data verification | Fresh clone + schema + seed reproduces the demo |
 | O3 | FR-BIL-05; money regression after any formula change | Cancel → `CANCELLED`; duplicate cancel → 409 |
 | O4 | FR-PAT-05; README; demo script; zip packaging | README lets a stranger run the system in <15 min |
-| O5 | All notification types incl. `RESCHEDULED`; failure injection; final Postman | Every endpoint + error case present; 503 tests documented |
-| O6 | FR-WEB-07…10, FR-FEA-02, FR-FEA-04 | Cancel, reschedule, dashboard complete all work in the browser |
+| O5 | All notification types; `RESCHEDULED` only if F2 is attempted; failure injection; final Postman | Every endpoint + error case present; 503 tests documented |
+| O6 | FR-WEB-07…10, FR-FEA-02; FR-FEA-04 only if F2 is attempted | Cancel and dashboard complete work in the browser |
 
 **Gate (final):**
-- [ ] Whole system works end to end, including dashboard and reschedule.
+- [ ] Whole system works end to end, including the F1 dashboard.
 - [ ] Stop one service at a time: the rest still answer with clean 503s (matrix §16.6).
 - [ ] A cancelled slot can be booked again.
-- [ ] Reschedule releases the old slot and keeps the invoice unchanged.
+- [ ] *(Bonus)* Reschedule releases the old slot and keeps the invoice unchanged.
 - [ ] README has members + IDs, ownership map, and run steps.
-- [ ] Repo is public, zips named `medibook-T-phaseN.zip`.
+- [ ] Repo is public, zips named `medibook-4-phaseN.zip`.
 
 ### 19.5 Discussion (week of 19 Dec)
 
 - Run from Phase 3 code on one laptop; all 5 services + Tomcat + MySQL already running before the slot.
-- Rehearse: book → confirmation → my-appointments → cancel → rebook → reschedule → dashboard complete.
+- Rehearse: book → confirmation → my-appointments → cancel → rebook → dashboard complete (add reschedule only if F2 was built).
 - Each member must be able to (a) explain any file, (b) change the loyalty rule live, (c) explain what happens when a named service is down.
 - **Dry run on 18 Dec:** each person explains their shadow partner's component for 10 minutes.
 
@@ -966,7 +996,7 @@ Shadow duties: write the partner's Postman requests, review their PRs, and be ab
 - [ ] Two browsers book the same slot → second gets a friendly `SLOT_NOT_AVAILABLE`.
 - [ ] Cancel → slot reappears → a different patient books it.
 - [ ] Complete → `completed_visits` increments → next quote shows the discount.
-- [ ] Reschedule → old slot free, new slot booked, total unchanged.
+- [ ] *(Bonus)* Reschedule → old slot free, new slot booked, total unchanged.
 - [ ] Doctor dashboard shows only that date's appointments with patient names.
 - [ ] Stop each service per §16.6 and confirm no stack traces.
 
@@ -998,13 +1028,13 @@ Shadow duties: write the partner's Postman requests, review their PRs, and be ab
 ### 21.1 Per phase, one member submits on Google Classroom
 
 1. Link to the team's **public** GitHub repository.
-2. A `.zip` of the repository named `medibook-T-phaseN.zip`.
+2. A `.zip` of the repository named `medibook-4-phaseN.zip`.
 
 ### 21.2 Repository structure
 
 ```
-medibook-T/
-  README.md                 team members + IDs, who owns what, how to run
+medibook-4/
+  README.md                 team members + IDs, who owns what, how to run, approach used
   database/
     schema.sql
     sample_data.sql
@@ -1016,12 +1046,15 @@ medibook-T/
     notification/           ...
   webapp/                   the JSP/Servlet project
   postman/
-    medibook-T.postman_collection.json
+    medibook-4.postman_collection.json
 ```
+
+> This layout is the official approach (§5.5). Under Lab 08, `database/` is replaced by `models.py` + `migrations/` + `seed.py` inside each service, and each service gains `extensions.py` and `resources.py`.
 
 ### 21.3 README required content
 
 - Team number `T` and all four derived parameter values.
+- **The implementation approach used** (§5.5): official `mysql-connector-python` + hand-written SQL, or Lab 08.
 - Member names + IDs + component ownership + shadow pairs.
 - Ports and how to start MySQL, the 5 services, and Tomcat.
 - How to create the DB and seed it; how to create test patients.
@@ -1035,7 +1068,7 @@ medibook-T/
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| `T` not assigned by 26 Nov | Wrong parameters everywhere | Build with `T = 0`; single constant per unit; change once |
+| `T` fixed at 4 but config still holds `0` | Wrong clinic name and fee everywhere | Set `TEAM_NUMBER = 4` in all five `config.py` + `config.properties`; verify a quote shows `24.00` |
 | Two people editing one `app.py` | Conflicts, lost work | One owner per file per phase; shadows only review |
 | Non-atomic reserve | Double booking, lost 6 marks | Single `UPDATE … WHERE status='AVAILABLE'` + `rowcount`; concurrency test |
 | Decimal/timedelta not converted | `jsonify` crashes → 500 | Convert in the route before returning (§8.7) |
@@ -1049,6 +1082,10 @@ medibook-T/
 | Port already in use | Service won't start | Check ports 5001–5005, 8080, 3306 before demo |
 | Uneven hours | Resentment, one person can't explain | Phase-boundary rebalance on hours, not marks |
 | Discussion ambush | Lost individual marks | Shadow pairs + 18 Dec dry run |
+| Phase 3 compressed to 15–18 Dec | Required items unfinished | Land Phase 2 by Mon 14 Dec; keep F2 optional and last |
+| Mixing the two implementation approaches | Inconsistent structure, extra dependencies, error-format drift | All five services stay on the official approach (§5.5); switch all-or-nothing |
+| `schema.sql` missing `CREATE USER`/`GRANT` | Manual setup yields a database no service can connect to | Add `clinic_user@'localhost'` + grants to `schema.sql` (Appendix B) |
+| Patient profile key mismatch (`id` vs `patient_id`) | Billing/Appointment `KeyError` → 500 mid-flow | Return both keys (D11) |
 
 ---
 
@@ -1068,6 +1105,9 @@ Record the answer in the README when decided. Defaults below are recommended.
 | D8 | Money rounding mode | `Decimal` + `ROUND_HALF_UP`, quantize each step | O3 | Phase 2 |
 | D9 | Reschedule when the new slot equals the old slot | `400 VALIDATION_ERROR` | O1 | Phase 3 |
 | D10 | Notification message text for CANCELLED/COMPLETED/RESCHEDULED | Keep the two-line structure; omit amount unless an invoice exists | O5 | Phase 3 |
+| D11 | Key name for the patient id in `GET /api/patients/{id}` | Return **both** `patient_id` and `id`, so the brief's wording and our internal convention both hold | O4 | Phase 1 |
+| D12 | Where the DB user is created | `schema.sql` creates `clinic_user@'localhost'`; the Docker init script adds `clinic_user@'%'` for containers | O2 | Phase 1 |
+| D13 | Implementation approach | **Official** — `mysql-connector-python` + hand-written SQL; Lab 08 not used (see §5.5) | O1 | Decided 30 Nov |
 
 ---
 
@@ -1077,7 +1117,7 @@ Record the answer in the README when decided. Defaults below are recommended.
 
 ```python
 # Single source of truth for team parameters.
-TEAM_NUMBER = 0                    # <-- set to your assigned T
+TEAM_NUMBER = 4                    # assigned 30 Nov 2026
 
 # Derived — never re-type these anywhere else
 CLINIC_NAME      = f"MediBook-{TEAM_NUMBER}"
@@ -1108,10 +1148,10 @@ HTTP_TIMEOUT = 3
 ### A.2 `webapp` `config.properties`
 
 ```properties
-team.number=0
-clinic.name=MediBook-0
-booking.fee=20
-loyalty.threshold=3
+team.number=4
+clinic.name=MediBook-4
+booking.fee=24
+loyalty.threshold=4
 loyalty.discount=10
 
 patient.service.url=http://localhost:5004
@@ -1259,22 +1299,22 @@ Envelope: `{"error": {"code": "...", "message": "..."}}`.
 
 Formula: `total = (fee − loyalty) − min((fee − loyalty) × coverage%, cap) + (20 + T)`.
 
-### D.1 Team `T = 7` (threshold 4, fee 27.00)
+### D.1 Team `T = 4` (threshold 4, fee 24.00)
 
 | # | Doctor (fee) | Plan | Visits | Loyalty | After disc. | Covered | Booking | Total |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Mona Khaled (600) | GOLD | 5 | 60.00 | 540.00 | 432.00 | 27.00 | **135.00** |
-| 2 | Hany Fawzy (350) | BASIC | 0 | 0.00 | 350.00 | 175.00 | 27.00 | **202.00** |
-| 3 | Laila Samir (250) | none | 0 | 0.00 | 250.00 | 0.00 | 27.00 | **277.00** |
-| 4 | Mona Khaled (600) | STAFF | 0 | 0.00 | 600.00 | 300.00 (cap) | 27.00 | **327.00** |
-| 5 | Hany Fawzy (350) | STAFF | 0 | 0.00 | 350.00 | 300.00 (cap) | 27.00 | **77.00** |
-| 6 | Omar Nabil (300) | GOLD | 5 | 30.00 | 270.00 | 216.00 | 27.00 | **81.00** |
-| 7 | Salma Adel (400) | GOLD | 3 | 0.00 | 400.00 | 320.00 | 27.00 | **107.00** |
-| 8 | Salma Adel (400) | GOLD | 4 | 40.00 | 360.00 | 288.00 | 27.00 | **99.00** |
+| 1 | Mona Khaled (600) | GOLD | 5 | 60.00 | 540.00 | 432.00 | 24.00 | **132.00** |
+| 2 | Hany Fawzy (350) | BASIC | 0 | 0.00 | 350.00 | 175.00 | 24.00 | **199.00** |
+| 3 | Laila Samir (250) | none | 0 | 0.00 | 250.00 | 0.00 | 24.00 | **274.00** |
+| 4 | Mona Khaled (600) | STAFF | 0 | 0.00 | 600.00 | 300.00 (cap) | 24.00 | **324.00** |
+| 5 | Hany Fawzy (350) | STAFF | 0 | 0.00 | 350.00 | 300.00 (cap) | 24.00 | **74.00** |
+| 6 | Omar Nabil (300) | GOLD | 5 | 30.00 | 270.00 | 216.00 | 24.00 | **78.00** |
+| 7 | Salma Adel (400) | GOLD | 3 | 0.00 | 400.00 | 320.00 | 24.00 | **104.00** |
+| 8 | Salma Adel (400) | GOLD | 4 | 40.00 | 360.00 | 288.00 | 24.00 | **96.00** |
 
 Rows 7–8 prove the `>=` threshold boundary: one visit short → no discount; exactly at threshold → discount.
 
-### D.2 Re-deriving for your `T`
+### D.2 If `T` ever changes
 
 1. `BOOKING_FEE = 20 + T`.
 2. `LOYALTY_THRESHOLD = 3 + (T % 3)`.
@@ -1302,7 +1342,7 @@ Rows 7–8 prove the `>=` threshold boundary: one visit short → no discount; e
 | 3 | Cancel + complete flows | 4 | O1 | FR-APT-04, FR-APT-05 | Slot rebookable; visits increment |
 | 3 | Compensation + clean 503 | 5 | O1 | §16.5, §16.6 | Full matrix |
 | 3 | JSP my-appointments + error | 4 | O6 | FR-WEB-07, FR-WEB-10 | Cancel in browser; friendly 503 |
-| 3 | F1 dashboard + F2 reschedule | 4 | O1, O6 | FR-FEA-01…04 | Dashboard by date; reschedule keeps invoice |
+| 3 | F1 dashboard (required) + F2 reschedule (bonus) | 4 (+5 bonus) | O1, O6 | FR-FEA-01…04 | Dashboard by date; reschedule keeps invoice |
 | 3 | README + final demo | 3 | O4 | §21.3 | Stranger can run it; demo rehearsed |
 | Final | Individual discussion | 20 | all | — | Shadow dry run on 18 Dec |
 
