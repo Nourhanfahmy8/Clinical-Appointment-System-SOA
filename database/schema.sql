@@ -1,4 +1,4 @@
-CREATE DATABASE clinic_system;
+CREATE DATABASE IF NOT EXISTS clinic_system;
 USE clinic_system;
 
 -- Doctor & Schedule Service
@@ -77,3 +77,9 @@ type VARCHAR(30) NOT NULL, -- CONFIRMED, CANCELLED, COMPLETED, RESCHEDULED
 message TEXT NOT NULL,
 sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Application account: SELECT/INSERT/UPDATE only, no DELETE.
+-- Docker adds the same account for '%' in docker/initdb/03-grant.sql.
+CREATE USER IF NOT EXISTS 'clinic_user'@'localhost' IDENTIFIED BY 'choose_a_password';
+GRANT SELECT, INSERT, UPDATE ON clinic_system.* TO 'clinic_user'@'localhost';
+FLUSH PRIVILEGES;

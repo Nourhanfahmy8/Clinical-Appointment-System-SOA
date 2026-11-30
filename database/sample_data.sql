@@ -12,10 +12,10 @@ INSERT INTO slots (doctor_id, slot_date, start_time)
 SELECT d.doctor_id, t.slot_date, t.start_time
 FROM doctors d
 CROSS JOIN (
-SELECT '2026-12-27' AS slot_date, '10:00:00' AS start_time
-UNION ALL SELECT '2026-12-27', '10:30:00'
-UNION ALL SELECT '2026-12-28', '11:00:00'
-UNION ALL SELECT '2026-12-28', '11:30:00'
+SELECT CURDATE() AS slot_date, '10:00:00' AS start_time
+UNION ALL SELECT CURDATE(), '10:30:00'
+UNION ALL SELECT CURDATE() + INTERVAL 1 DAY, '11:00:00'
+UNION ALL SELECT CURDATE() + INTERVAL 1 DAY, '11:30:00'
 ) t;
 
 INSERT INTO insurance_plans (plan_code, plan_name, coverage_percent,
