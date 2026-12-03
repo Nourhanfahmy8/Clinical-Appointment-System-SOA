@@ -90,7 +90,41 @@ medibook-4/
 
 ---
 
-## How to run
+## Quick start (Windows)
+
+Install **Docker Desktop**, **JDK 17**, **Maven**, and **Tomcat 10.1**. From the project folder:
+
+1. Start MySQL and the five services:
+
+   ```powershell
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+   On its first start, Docker creates the database and sample doctors, slots, and insurance plans.
+
+2. Build the web app:
+
+   ```powershell
+   Set-Location webapp
+   mvn clean package
+   ```
+
+3. Copy `webapp\target\medibook.war` into Tomcat's `webapps` folder and start Tomcat. Open
+   **http://localhost:8080/medibook/**. In an IDE, deploy the WAR to Tomcat 10.1 with context path
+   `/medibook`.
+
+4. Select **Create an account**, register, then sign in. Use an 11-digit phone starting with `01`
+   (example `01098765432`) and a password of 6 or more characters. After sign-in, choose a doctor
+   to view available slots.
+
+Check that `http://localhost:5004/health` shows the Patient service as `UP`. View service output
+with `docker compose logs -f patient`. Stop services with `docker compose down`. Data is retained;
+only use `docker compose down -v` when you intend to erase the Docker database and its demo data.
+
+For a file-by-file explanation and registration/login flow, see [the project file guide](docs/FILE_GUIDE.md).
+
+## Alternative manual setup
 
 ### Prerequisites
 

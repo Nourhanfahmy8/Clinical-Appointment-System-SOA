@@ -26,7 +26,12 @@
     </style>
 </head>
 <body>
-<header><h2><c:out value="${clinicName}"/> - Available Slots</h2></header>
+<header style="display:flex;justify-content:space-between;align-items:center">
+    <h2><c:out value="${clinicName}"/> - Available Slots</h2>
+    <form action="${pageContext.request.contextPath}/logout" method="post" style="margin:0">
+        <button type="submit">Sign out</button>
+    </form>
+</header>
 <main>
     <p><a class="back" href="${pageContext.request.contextPath}/doctors">&larr; Back to doctors</a></p>
     <div class="info">

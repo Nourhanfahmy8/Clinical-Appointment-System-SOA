@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 public final class ApiClient {
@@ -42,9 +43,27 @@ public final class ApiClient {
     public static ApiResponse get(String url) throws ServiceUnavailableException {
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(5))
+                    .timeout(Duration.ofSeconds(3))
                     .header("Accept", "application/json")
                     .GET()
+                    .build();
+            HttpResponse<String> res = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+            return new ApiResponse(res.statusCode(), res.body());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ServiceUnavailableException("Interrupted", e);
+        } catch (IOException e) {
+            throw new ServiceUnavailableException("Service unreachable: " + url, e);
+        }
+    }
+
+    public static ApiResponse post(String url, String json) throws ServiceUnavailableException {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(3))
+                    .header("Accept", "application/json")
+                    .header("Content-Type", "application/json; charset=UTF-8")
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
             HttpResponse<String> res = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
             return new ApiResponse(res.statusCode(), res.body());
