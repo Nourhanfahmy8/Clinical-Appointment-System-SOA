@@ -30,7 +30,7 @@ public class DoctorServlet extends HttpServlet {
         if (!WebUtil.requireLogin(req, resp)) return;
         String specialty = req.getParameter("specialty");
         if (specialty != null) specialty = specialty.trim();
-        String base = AppConfig.get("doctor.url") + "/api/doctors";
+        String base = AppConfig.get("doctor.service.url") + "/api/doctors";
         try {
             ApiResponse all = ApiClient.get(base);
             if (!all.isOk()) {

@@ -49,7 +49,7 @@ public class LoginServlet extends HttpServlet {
         body.put("password", password);
 
         try {
-            ApiResponse result = ApiClient.post(AppConfig.get("patient.url")
+            ApiResponse result = ApiClient.post(AppConfig.get("patient.service.url")
                     + "/api/patients/login", gson.toJson(body));
             if (result.getStatus() == 200) {
                 JsonObject patient = JsonParser.parseString(result.getBody()).getAsJsonObject();

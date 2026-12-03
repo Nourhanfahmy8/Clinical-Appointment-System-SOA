@@ -10,8 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 public final class ApiClient {
+    private static final int TIMEOUT_SECONDS = AppConfig.httpTimeoutSeconds();
     private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(3))
+            .connectTimeout(Duration.ofSeconds(TIMEOUT_SECONDS))
             .build();
     private ApiClient() {}
     /** Thrown when the service is down or times out. */
@@ -43,7 +44,7 @@ public final class ApiClient {
     public static ApiResponse get(String url) throws ServiceUnavailableException {
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(3))
+                    .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
                     .header("Accept", "application/json")
                     .GET()
                     .build();
@@ -60,7 +61,7 @@ public final class ApiClient {
     public static ApiResponse post(String url, String json) throws ServiceUnavailableException {
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(3))
+                    .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
                     .header("Accept", "application/json")
                     .header("Content-Type", "application/json; charset=UTF-8")
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))

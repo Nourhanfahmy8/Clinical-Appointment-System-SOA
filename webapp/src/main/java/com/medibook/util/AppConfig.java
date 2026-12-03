@@ -2,6 +2,13 @@ package com.medibook.util;
 import java.io.InputStream;
 import java.util.Properties;
 
+/**
+ * Reads config.properties.
+ *
+ * T is stored once (team.number); every other team value from PRD section 10
+ * is derived here so the clinic name, booking fee and loyalty threshold can
+ * never disagree with T.
+ */
 public final class AppConfig {
     private static final Properties PROPS = new Properties();
     static {
@@ -16,7 +23,22 @@ public final class AppConfig {
     public static String get(String key) {
         return PROPS.getProperty(key);
     }
+    public static int teamNumber() {
+        return Integer.parseInt(get("team.number").trim());
+    }
     public static String clinicName() {
-        return "MediBook-" + get("team.number");
+        return "MediBook-" + teamNumber();
+    }
+    public static double bookingFee() {
+        return 20 + teamNumber();
+    }
+    public static int loyaltyThreshold() {
+        return 3 + (teamNumber() % 3);
+    }
+    public static int loyaltyDiscountPercent() {
+        return 10;
+    }
+    public static int httpTimeoutSeconds() {
+        return Integer.parseInt(get("http.timeout.seconds").trim());
     }
 }

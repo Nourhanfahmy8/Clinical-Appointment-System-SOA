@@ -37,7 +37,7 @@ public class SlotServlet extends HttpServlet {
             WebUtil.showError(req, resp, "Date must be in the format YYYY-MM-DD");
             return;
         }
-        String base = AppConfig.get("doctor.url");
+        String base = AppConfig.get("doctor.service.url");
         try {
             ApiResponse docRes = ApiClient.get(base + "/api/doctors/" + doctorId);
             if (!docRes.isOk()) {

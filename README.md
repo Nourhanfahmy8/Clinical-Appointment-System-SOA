@@ -122,7 +122,9 @@ Check that `http://localhost:5004/health` shows the Patient service as `UP`. Vie
 with `docker compose logs -f patient`. Stop services with `docker compose down`. Data is retained;
 only use `docker compose down -v` when you intend to erase the Docker database and its demo data.
 
-For a file-by-file explanation and registration/login flow, see [the project file guide](docs/FILE_GUIDE.md).
+`docs/PRD.md` documents every endpoint and page. The servlets behind the pages live in
+`webapp/src/main/java/com/medibook/servlet/`, the JSPs in `webapp/src/main/webapp/`, and the
+service URLs plus HTTP timeout in `webapp/src/main/resources/config.properties`.
 
 ## Alternative manual setup
 

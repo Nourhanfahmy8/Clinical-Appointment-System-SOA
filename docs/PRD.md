@@ -1148,11 +1148,8 @@ HTTP_TIMEOUT = 3
 ### A.2 `webapp` `config.properties`
 
 ```properties
+# T is the single team value entered by hand; the rest is derived (see §10).
 team.number=4
-clinic.name=MediBook-4
-booking.fee=24
-loyalty.threshold=4
-loyalty.discount=10
 
 patient.service.url=http://localhost:5004
 doctor.service.url=http://localhost:5002
@@ -1162,6 +1159,9 @@ notification.service.url=http://localhost:5005
 
 http.timeout.seconds=3
 ```
+
+`AppConfig` derives `MediBook-4`, the booking fee `24.00`, the loyalty threshold `4`
+and the 10% discount from `team.number`, so no derived value is re-typed.
 
 ---
 

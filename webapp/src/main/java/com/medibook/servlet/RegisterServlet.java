@@ -43,7 +43,7 @@ public class RegisterServlet extends HttpServlet {
         body.put("insurance_plan_code", plan.isEmpty() ? null : plan);
 
         try {
-            ApiResponse result = ApiClient.post(AppConfig.get("patient.url")
+            ApiResponse result = ApiClient.post(AppConfig.get("patient.service.url")
                     + "/api/patients/register", gson.toJson(body));
             if (result.getStatus() == 201) {
                 req.getSession().setAttribute("notice", "Your account is ready. Please log in.");
