@@ -26,8 +26,7 @@ public class SlotServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        // TEMP: remove // after creating the login page
-        //if (!WebUtil.requireLogin(req, resp)) return;
+        if (!WebUtil.requireLogin(req, resp)) return;
         String doctorId = req.getParameter("doctor_id");
         if (doctorId == null || !doctorId.matches("[1-9]\\d{0,8}")) {
             WebUtil.showError(req, resp, "Please choose a doctor first");
@@ -65,6 +64,8 @@ public class SlotServlet extends HttpServlet {
             req.setAttribute("selectedDate", date == null ? "" : date);
             req.getRequestDispatcher("/slots.jsp").forward(req, resp);
         } catch (ServiceUnavailableException e) {
+            WebUtil.showError(req, resp, WebUtil.UNAVAILABLE);
+        } catch (RuntimeException e) {
             WebUtil.showError(req, resp, WebUtil.UNAVAILABLE);
         }
     }

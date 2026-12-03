@@ -14,7 +14,7 @@ public final class WebUtil {
             throws IOException {
         HttpSession s = req.getSession(false);
         if (s == null || s.getAttribute("patient_id") == null) {
-            resp.sendRedirect(req.getContextPath() + "/login.jsp");
+            resp.sendRedirect(req.getContextPath() + "/login");
             return false;
         }
         return true;

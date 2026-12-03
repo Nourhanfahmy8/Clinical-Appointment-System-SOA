@@ -54,10 +54,7 @@
         <div class="day">
             <h3><c:out value="${entry.key}"/></h3>
             <c:forEach var="s" items="${entry.value}">
-                <a class="slot"
-                   href="${pageContext.request.contextPath}/quote?doctor_id=${s.doctorId}&slot_id=${s.slotId}">
-                    <c:out value="${s.startTime}"/>
-                </a>
+                <span class="slot"><c:out value="${s.startTime}"/></span>
             </c:forEach>
         </div>
     </c:forEach>

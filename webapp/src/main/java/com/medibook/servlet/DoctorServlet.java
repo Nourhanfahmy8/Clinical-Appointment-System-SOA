@@ -27,8 +27,7 @@ public class DoctorServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        // TEMP: remove // after creating the login page
-       // if (!WebUtil.requireLogin(req, resp)) return;
+        if (!WebUtil.requireLogin(req, resp)) return;
         String specialty = req.getParameter("specialty");
         if (specialty != null) specialty = specialty.trim();
         String base = AppConfig.get("doctor.url") + "/api/doctors";
@@ -58,6 +57,8 @@ public class DoctorServlet extends HttpServlet {
             req.setAttribute("selectedSpecialty", specialty == null ? "" : specialty);
             req.getRequestDispatcher("/index.jsp").forward(req, resp);
         } catch (ServiceUnavailableException e) {
+            WebUtil.showError(req, resp, WebUtil.UNAVAILABLE);
+        } catch (RuntimeException e) {
             WebUtil.showError(req, resp, WebUtil.UNAVAILABLE);
         }
     }
