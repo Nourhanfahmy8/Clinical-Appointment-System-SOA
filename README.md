@@ -39,12 +39,12 @@ extra marks. The comparison and the reasons are in PRD §5.5.
 
 | Role | Member | ID | Owns |
 |---|---|---|---|
-| O1 | Ziad *(leader)* | `<id>` | Appointment Service (5001) + project structure |
-| O2 | `<name>` | `<id>` | Doctor & Schedule Service (5002) + database |
-| O3 | `<name>` | `<id>` | Billing Service (5003) |
-| O4 | `<name>` | `<id>` | Patient Service (5004) + README |
-| O5 | `<name>` | `<id>` | Notification Service (5005) + Postman collection |
-| O6 | `<name>` | `<id>` | JSP web app (8080) |
+| O1 | Ziad El Sayed Mohammed *(leader)* | 20230152 | Appointment Service (5001) + project structure |
+| O2 | Basmala Mamdouh Ismail | 20230092 | Doctor & Schedule Service (5002) + database |
+| O3 | Abdelrahman Mohamed Sayed | 20230215 | Billing Service (5003) |
+| O4 | Nourhan Mohammed Ahmed | 20230560 | Patient Service (5004) + README |
+| O5 | Mohammed Saad | 20231141 | Notification Service (5005) + Postman collection |
+| O6 | Yousef Hossam Morsi | 20230491 | JSP web app (8080) |
 
 ---
 

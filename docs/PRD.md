@@ -849,12 +849,12 @@ See §15.2. Order is reserve-new → release-old → update → notify. Graded o
 
 | Role | Member | Primary component | Graded items owned | Side duties |
 |---|---|---|---|---|
-| **O1** | Ziad *(leader)* | Appointment Service (5001) | Book 12, cancel+complete 4, compensation+503 5, F1 query endpoint, F2 endpoint *(bonus)* | Project structure: folders + `config.py`/`app.py` skeletons for all six units |
-| **O2** | `<name>` | Doctor & Schedule (5002) | Doctor 6, DB schema+data 3 | `database/schema.sql`, `sample_data.sql`, DB user |
-| **O3** | `<name>` | Billing (5003) | Billing 11 | Money test vectors |
-| **O4** | `<name>` | Patient (5004) | Patient 6 | README updates, demo script, submission zip |
-| **O5** | `<name>` | Notification (5005) | Notification 9 | Postman collection owner, 503 failure matrix |
-| **O6** | `<name>` | JSP web app (8080) | JSP 3+5+4, F1 page, F2 page *(bonus)* | `webapp/` setup, releases |
+| **O1** | Ziad El Sayed Mohammed *(leader)* | Appointment Service (5001) | Book 12, cancel+complete 4, compensation+503 5, F1 query endpoint, F2 endpoint *(bonus)* | Project structure: folders + `config.py`/`app.py` skeletons for all six units |
+| **O2** | Basmala Mamdouh Ismail | Doctor & Schedule (5002) | Doctor 6, DB schema+data 3 | `database/schema.sql`, `sample_data.sql`, DB user |
+| **O3** | Abdelrahman Mohamed Sayed | Billing (5003) | Billing 11 | Money test vectors |
+| **O4** | Nourhan Mohammed Ahmed | Patient (5004) | Patient 6 | README updates, demo script, submission zip |
+| **O5** | Mohammed Saad | Notification (5005) | Notification 9 | Postman collection owner, 503 failure matrix |
+| **O6** | Yousef Hossam Morsi | JSP web app (8080) | JSP 3+5+4, F1 page, F2 page *(bonus)* | `webapp/` setup, releases |
 
 **Why this is fair:** O1 and O6 carry the two heaviest builds; O1's extra duty is a one-off 45-minute skeleton, O6's is its own project setup. O2 carries the lightest service but owns the whole database, which is a hard dependency for everyone. O3 and O5 sit in the middle with targeted extras.
 
