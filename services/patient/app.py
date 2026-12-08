@@ -249,7 +249,7 @@ def get_patient(patient_id):
         # select everything except the password hash
         cursor.execute(
             """
-            SELECT patient_id, patient_id AS id, name, email, phone,
+            SELECT patient_id AS id, name, email, phone,
                    insurance_plan_code, completed_visits
             FROM patients
             WHERE patient_id = %s
