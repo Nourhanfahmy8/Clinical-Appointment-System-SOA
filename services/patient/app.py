@@ -249,7 +249,7 @@ def get_patient(patient_id):
         # select everything except the password hash
         cursor.execute(
             """
-            SELECT patient_id, patient_id AS id, name, email, phone,
+            SELECT patient_id AS id, name, email, phone,
                    insurance_plan_code, completed_visits
             FROM patients
             WHERE patient_id = %s
@@ -327,7 +327,91 @@ def add_visit(patient_id):
         if conn and conn.is_connected():
             conn.close()
             
-            
+      
+@app.get("/api/patients/<int:patient_id>/appointments")
+def get_patient_appointments(patient_id):
+
+    conn = None
+    cursor = None
+
+    try:
+        # connect to the database
+        conn = get_conn()
+        cursor = conn.cursor(dictionary=True)
+
+        # look up the patient in the patient table 
+        cursor.execute(
+            """
+            SELECT patient_id AS id, name, email, phone,
+                   insurance_plan_code, completed_visits
+            FROM patients
+            WHERE patient_id = %s
+            """,
+            (patient_id,)
+        )
+
+        patient = cursor.fetchone()
+
+        # return 404 if the patient does not exist
+        if not patient:
+            return error("NOT_FOUND", "Patient not found", 404)
+
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+    # call the Appointment service for this patient's appointments
+    try:
+        # send a get request to the Appointment service with the patient_id 
+        response = requests.get(
+            f"{config.APPOINTMENT_URL}/api/appointments",
+            params={"patient_id": patient_id},
+            timeout=config.HTTP_TIMEOUT
+        )
+    except requests.exceptions.RequestException:
+        # return a 503 error if the Appointment service is unavailable
+        return error(
+            "SERVICE_UNAVAILABLE",
+            "Appointment Service is unavailable",
+            503
+        )
+
+    # if the appointment doesnt return a 200 status code
+    if response.status_code != 200:
+        return error(
+            "SERVICE_UNAVAILABLE",
+            "Appointment Service is unavailable",
+            503
+        )
+
+    # read the appointment list 
+    try:
+        appointments = response.json()
+    # return error if the response is not a valid JSON
+    except ValueError:
+        return error(
+            "SERVICE_UNAVAILABLE",
+            "Appointment Service returned an invalid response",
+            503
+        )
+
+    # check that the appointments data is a list
+    if not isinstance(appointments, list):
+        return error(
+            "SERVICE_UNAVAILABLE",
+            "Invalid appointments data from Appointment Service",
+            503
+        )
+    
+    # combine the profile information with the appointments of the patient
+    return jsonify({
+        "patient": patient,
+        "appointments": appointments
+    }), 200
+    
+          
 @app.get("/health")
 def health():
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
