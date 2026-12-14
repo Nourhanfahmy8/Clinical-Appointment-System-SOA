@@ -32,3 +32,8 @@ webapp/src/main/resources/config.local.properties
 
 # Submission archives
 *.zip
+
+# Postman app local state (the deliverable collection JSON is committed, this is not)
+.postman/
+postman/collections/
+postman/globals/
