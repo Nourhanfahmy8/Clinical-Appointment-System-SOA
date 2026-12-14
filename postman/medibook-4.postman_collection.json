@@ -561,6 +561,312 @@
               ]
             }
           }
+        },
+        {
+          "name": "12 unknown doctor slots -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/doctors/999/slots",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "doctors",
+                "999",
+                "slots"
+              ]
+            }
+          }
+        },
+        {
+          "name": "13 filter by date (today) -> 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = new Date();",
+                  "const p = n => String(n).padStart(2, '0');",
+                  "pm.variables.set('slot_date', `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and only that date', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an('array');",
+                  "  body.forEach(s => pm.expect(s.slot_date).to.eql(pm.variables.get('slot_date')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/doctors/{{doctor_id}}/slots?date={{slot_date}}",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "doctors",
+                "{{doctor_id}}",
+                "slots?date={{slot_date}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "14 malformed date -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/doctors/{{doctor_id}}/slots?date=bad-date",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "doctors",
+                "{{doctor_id}}",
+                "slots?date=bad-date"
+              ]
+            }
+          }
+        },
+        {
+          "name": "15 unknown slot -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/999",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "16 malformed slot id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/abc",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "abc"
+              ]
+            }
+          }
+        },
+        {
+          "name": "17 reserve unknown slot -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/999/reserve",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "999",
+                "reserve"
+              ]
+            }
+          }
+        },
+        {
+          "name": "18 release unknown slot -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/999/release",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "999",
+                "release"
+              ]
+            }
+          }
+        },
+        {
+          "name": "19 unknown specialty -> 200 empty list",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and [] (not 404)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/doctors?specialty=NoSuchThing",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "doctors?specialty=NoSuchThing"
+              ]
+            }
+          }
+        },
+        {
+          "name": "20 reserve malformed id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/abc/reserve",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "abc",
+                "reserve"
+              ]
+            }
+          }
         }
       ]
     },
