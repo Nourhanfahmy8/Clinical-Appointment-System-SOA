@@ -1,6 +1,8 @@
-"""MediBook Appointment Service — booking and appointment reads (PRD 12, 16.1)."""
+"""MediBook Appointment Service — booking, cancel, complete and reads (PRD 12, 16)."""
 
+import datetime
 import logging
+import re
 
 import mysql.connector
 import requests
@@ -188,6 +190,46 @@ def compensate(appointment_id, slot_id):
     release_slot(slot_id)
 
 
+def cancel_invoice(appointment_id):
+    """Best effort: cancellation stands even if Billing is down (PRD 16.2, D3)."""
+    try:
+        status_code, _ = request_json(
+            "Billing", "PUT",
+            f"{config.BILLING_URL}/api/billing/invoices/{appointment_id}/cancel",
+        )
+        if status_code not in (200, 404, 409):
+            app.logger.warning("could not cancel invoice for appointment %s: HTTP %s",
+                               appointment_id, status_code)
+    except ApiError:
+        app.logger.warning("could not cancel invoice for appointment %s", appointment_id)
+
+
+def notify(appointment_id, notif_type):
+    """Best effort: cancel and complete succeed even if Notification is down."""
+    try:
+        status_code, _ = request_json(
+            "Notification", "POST",
+            f"{config.NOTIFICATION_URL}/api/notifications/send",
+            {"appointment_id": appointment_id, "type": notif_type},
+        )
+        if status_code != 201:
+            app.logger.warning("notification %s for appointment %s: HTTP %s",
+                               notif_type, appointment_id, status_code)
+    except ApiError:
+        app.logger.warning("notification %s for appointment %s failed",
+                           notif_type, appointment_id)
+
+
+def parse_slot_date(raw):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        raise ApiError("VALIDATION_ERROR", "date must be YYYY-MM-DD", 400)
+    try:
+        datetime.datetime.strptime(raw, "%Y-%m-%d")
+    except ValueError:
+        raise ApiError("VALIDATION_ERROR", "date must be a real date", 400)
+    return raw
+
+
 # --- endpoints -------------------------------------------------------------
 
 @app.post("/api/appointments/book")
@@ -306,24 +348,149 @@ def get_appointment(appointment_id):
     return jsonify(appointment_json(row))
 
 
+@app.put("/api/appointments/<appointment_id>/cancel")
+def cancel_appointment(appointment_id):
+    appointment_id = path_id(appointment_id, "appointment_id")
+    row = find_appointment(appointment_id)
+    if row is None:
+        raise ApiError("NOT_FOUND", f"Appointment {appointment_id} not found", 404)
+    if row["status"] != "CONFIRMED":
+        raise ApiError("INVALID_STATUS",
+                       f"Appointment {appointment_id} is not CONFIRMED", 409)
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE appointments SET status='CANCELLED' "
+            "WHERE appointment_id=%s AND status='CONFIRMED'",
+            (appointment_id,),
+        )
+        if cur.rowcount == 0:
+            conn.rollback()
+            raise ApiError("INVALID_STATUS",
+                           f"Appointment {appointment_id} is not CONFIRMED", 409)
+        conn.commit()
+        cur.close()
+    finally:
+        conn.close()
+
+    # Steps 3-5 of PRD 16.2 are best effort; the status change above is final.
+    release_slot(row["slot_id"])
+    cancel_invoice(appointment_id)
+    notify(appointment_id, "CANCELLED")
+
+    updated = find_appointment(appointment_id)
+    return jsonify(appointment_json(updated))
+
+
+@app.put("/api/appointments/<appointment_id>/complete")
+def complete_appointment(appointment_id):
+    appointment_id = path_id(appointment_id, "appointment_id")
+    row = find_appointment(appointment_id)
+    if row is None:
+        raise ApiError("NOT_FOUND", f"Appointment {appointment_id} not found", 404)
+    if row["status"] != "CONFIRMED":
+        raise ApiError("INVALID_STATUS",
+                       f"Appointment {appointment_id} is not CONFIRMED", 409)
+
+    # D2: earn the visit before committing COMPLETED, so a Patient outage
+    # leaves the appointment CONFIRMED instead of silently losing a visit.
+    status_code, _ = request_json(
+        "Patient", "PUT",
+        f"{config.PATIENT_URL}/api/patients/{row['patient_id']}/visits",
+    )
+    if status_code != 200:
+        raise ApiError("SERVICE_UNAVAILABLE", "Patient Service is unavailable", 503)
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE appointments SET status='COMPLETED' "
+            "WHERE appointment_id=%s AND status='CONFIRMED'",
+            (appointment_id,),
+        )
+        if cur.rowcount == 0:
+            conn.rollback()
+            app.logger.error(
+                "appointment %s: visit added but status changed concurrently",
+                appointment_id,
+            )
+            raise ApiError("INVALID_STATUS",
+                           f"Appointment {appointment_id} is not CONFIRMED", 409)
+        conn.commit()
+        cur.close()
+    except ApiError:
+        raise
+    except Exception:
+        app.logger.exception(
+            "appointment %s: visit added but completion was not saved", appointment_id
+        )
+        raise
+    finally:
+        conn.close()
+
+    notify(appointment_id, "COMPLETED")
+    updated = find_appointment(appointment_id)
+    return jsonify(appointment_json(updated))
+
+
 @app.get("/api/appointments")
 def list_appointments():
-    raw = request.args.get("patient_id")
-    if raw is None:
-        raise ApiError("VALIDATION_ERROR", "patient_id is required", 400)
-    patient_id = path_id(raw, "patient_id")
+    patient_raw = request.args.get("patient_id")
+    if patient_raw is not None:
+        patient_id = path_id(patient_raw, "patient_id")
+        conn = get_conn()
+        try:
+            cur = conn.cursor(dictionary=True)
+            cur.execute(f"SELECT {APPOINTMENT_COLUMNS} FROM appointments "
+                        "WHERE patient_id=%s ORDER BY created_at DESC, appointment_id DESC",
+                        (patient_id,))
+            rows = cur.fetchall()
+            cur.close()
+            return jsonify([appointment_json(row) for row in rows])
+        finally:
+            conn.close()
+
+    doctor_raw = request.args.get("doctor_id")
+    date_raw = request.args.get("date")
+    if doctor_raw is None or date_raw is None:
+        raise ApiError("VALIDATION_ERROR",
+                       "patient_id or both doctor_id and date are required", 400)
+    doctor_id = path_id(doctor_raw, "doctor_id")
+    slot_date = parse_slot_date(date_raw)
 
     conn = get_conn()
     try:
         cur = conn.cursor(dictionary=True)
         cur.execute(f"SELECT {APPOINTMENT_COLUMNS} FROM appointments "
-                    "WHERE patient_id=%s ORDER BY created_at DESC, appointment_id DESC",
-                    (patient_id,))
+                    "WHERE doctor_id=%s ORDER BY appointment_id",
+                    (doctor_id,))
         rows = cur.fetchall()
         cur.close()
-        return jsonify([appointment_json(row) for row in rows])
     finally:
         conn.close()
+
+    result = []
+    for row in rows:
+        status_code, slot = request_json(
+            "Doctor", "GET", f"{config.DOCTOR_URL}/api/slots/{row['slot_id']}"
+        )
+        if status_code != 200 or not isinstance(slot, dict):
+            raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
+        if slot.get("slot_date") != slot_date:
+            continue
+        item = appointment_json(row)
+        item["slot"] = {
+            "slot_id": slot.get("slot_id"),
+            "slot_date": slot.get("slot_date"),
+            "start_time": slot.get("start_time"),
+        }
+        result.append(item)
+
+    result.sort(key=lambda item: item["slot"]["start_time"] or "")
+    return jsonify(result)
 
 
 @app.get("/health")
