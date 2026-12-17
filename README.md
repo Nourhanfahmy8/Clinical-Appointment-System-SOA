@@ -6,7 +6,7 @@ A booking and billing system for a private clinic: one Java JSP web application 
 gateway) and five Python Flask microservices. Each service owns its tables and runs on its own
 port; services talk only over REST with JSON.
 
-> **Status:** Phase 1 (foundations) in progress.
+> **Status:** Phase 3 (full system) — submission build.
 >
 > Full specification: [`docs/PRD.md`](docs/PRD.md)
 
@@ -46,6 +46,10 @@ extra marks. The comparison and the reasons are in PRD §5.5.
 | O5 | Mohammed Saad | 20231141 | Notification Service (5005) + Postman collection |
 | O6 | Yousef Hossam Morsi | 20230491 | JSP web app (8080) |
 
+**Shadow pairs (PRD §18.2):** O1 ↔ O2 (Appointment + Doctor), O3 ↔ O4 (Billing + Patient),
+O5 ↔ O6 (Notification + JSP). Shadow partners review each other's PRs, write their partner's
+Postman requests, and can explain and modify the partner's component live.
+
 ---
 
 ## Components
@@ -74,7 +78,9 @@ medibook-4/
 ├── docs/PRD.md
 ├── database/
 │   ├── schema.sql
-│   └── sample_data.sql
+│   ├── sample_data.sql
+│   ├── reset-db.ps1            fresh Docker volume + count verification (Windows)
+│   └── seed-demo-patients.ps1  four demo accounts via the Patient API (no SQL inserts)
 ├── docker/
 │   └── initdb/03-grant.sql     Docker-only DB user grant
 ├── services/
@@ -85,7 +91,8 @@ medibook-4/
 │   └── notification/
 ├── webapp/                     the JSP/Servlet project (owner O6)
 └── postman/
-    └── medibook-4.postman_collection.json
+    ├── medibook-4.postman_collection.json
+    └── medibook-4.postman_environment.json
 ```
 
 ---
@@ -102,6 +109,15 @@ Install **Docker Desktop**, **JDK 17**, **Maven**, and **Tomcat 10.1**. From the
    ```
 
    On its first start, Docker creates the database and sample doctors, slots, and insurance plans.
+
+   For a guaranteed fresh demo database (erases the Docker volume, re-seeds and verifies the
+   counts), then restart the services and create the demo accounts:
+
+   ```powershell
+   .\database\reset-db.ps1
+   docker compose up -d --build
+   .\database\seed-demo-patients.ps1
+   ```
 
 2. Build the web app:
 
@@ -124,7 +140,9 @@ only use `docker compose down -v` when you intend to erase the Docker database a
 
 `docs/PRD.md` documents every endpoint and page. The servlets behind the pages live in
 `webapp/src/main/java/com/medibook/servlet/`, the JSPs in `webapp/src/main/webapp/`, and the
-service URLs plus HTTP timeout in `webapp/src/main/resources/config.properties`.
+service URLs plus HTTP timeout in `webapp/src/main/resources/config.properties`. API testing is
+described in [Postman](#4-postman), and the full walkthrough is in the
+[Phase 3 demo script](#phase-3-demo-script).
 
 ## Alternative manual setup
 
@@ -143,8 +161,9 @@ This creates `clinic_system`, the seven tables, the limited `clinic_user` accoun
 (`SELECT, INSERT, UPDATE` only — no `DELETE`), 5 doctors, 20 slots and 3 insurance plans.
 
 Slots are seeded for **today and tomorrow**, so the doctor dashboard's default date is never
-empty. Re-import the two scripts (or run `docker compose down -v` for Docker) before a demo to
-move the slots onto the demo day.
+empty. Re-import the two scripts before a demo to move the slots onto the demo day. On Windows
+with Docker, `.\database\reset-db.ps1` does the full reset and verifies the seed counts
+(7 tables, 5 doctors, 20 slots, 10 today, 3 plans, 1 clinic user).
 
 Patients are **never inserted with SQL** — register them through the API so passwords are hashed:
 
@@ -187,8 +206,23 @@ Open `webapp/` in NetBeans/IntelliJ/Eclipse, deploy to Tomcat 10.x, browse to
 
 ### 4. Postman
 
-The collection is assembled in Phase 2 as `postman/medibook-4.postman_collection.json`. Import
-it and set `base_appointment`, `base_doctor`, `base_billing`, `base_patient`, `base_notification`.
+Import `postman/medibook-4.postman_collection.json` and
+`postman/medibook-4.postman_environment.json`, then select the **MediBook-4 — Local** environment.
+The collection also defines the same `base_*` variables itself, so the environment is optional.
+
+Folders: **Health, Doctor, Patient, Billing, Appointment, Notification, Happy path**. Every request
+has assertions. The **Happy path** folder runs register → login → doctors → slots → quote → book →
+invoice → notifications → cancel with its own patient, so it can be shown on its own.
+
+Newman (same run as Postman Runner):
+
+```bash
+newman run postman/medibook-4.postman_collection.json -e postman/medibook-4.postman_environment.json
+```
+
+Expected on a freshly seeded database: **96 requests, 96 assertions, 0 failures**. The collection
+books real slots, so reset the database before re-running. The 503 failure cases are manual; the
+matrix is below.
 
 ### 5. Docker (optional)
 
@@ -216,6 +250,109 @@ How it fits together:
   Privileges are identical: `SELECT, INSERT, UPDATE`.
 - MySQL runs `schema.sql`, then `sample_data.sql`, then the grant.
 - The web app is not in the compose file yet; it needs the JSP project from O6.
+
+---
+
+## Phase 3 endpoints
+
+| Endpoint | Requirement |
+|---|---|
+| `PUT /api/appointments/{id}/cancel` | FR-APT-04 |
+| `PUT /api/appointments/{id}/complete` | FR-APT-05 |
+| `GET /api/appointments?doctor_id={id}&date=YYYY-MM-DD` | FR-FEA-01 (F1) |
+| `GET /api/patients/{id}/appointments` (includes `patient_id` in the profile) | FR-PAT-05 |
+| `PUT /api/billing/invoices/{appointment_id}/cancel` | FR-BIL-05 |
+
+Notification accepts `CONFIRMED`, `CANCELLED`, `COMPLETED` and `RESCHEDULED`; `RESCHEDULED` is only
+used if F2 is attempted. The F1 listing enriches each appointment with a `slot` object
+(`slot_id`, `slot_date`, `start_time`). If both `patient_id` and `doctor_id`+`date` are sent,
+`patient_id` wins (D7).
+
+## Failure handling (PRD §16.6)
+
+Verified on the local Docker stack by stopping one service at a time.
+
+| Stopped service | Book | Cancel | Complete | F1 (doctor+date) | Patient `/appointments` | Notification `/send` |
+|---|---|---|---|---|---|---|
+| **Billing 5003** | `503` + compensation: slot `AVAILABLE`, appointment `CANCELLED`, no invoice | `200` (invoice stays `ISSUED`, D3) | `200` | `200` | `200` | `503` (`CONFIRMED` needs the invoice) |
+| **Doctor 5002** | `503`, no appointment | `200` (slot release fails and is logged) | `200` | `503` | `200` | `503` |
+| **Patient 5004** | `503`, no appointment | `200` | `503`, appointment stays `CONFIRMED`, no visit added | `200` | service down (unreachable) | `503` |
+| **Appointment 5001** | n/a | n/a | n/a | n/a | `503` | `503` |
+| **Notification 5005** | `201` + `"notification": "FAILED"`; slot `BOOKED`, appointment `CONFIRMED`, invoice `ISSUED` | `200` (no log rows) | `200` (no log rows, visit added) | `200` | `200` | service down (unreachable) |
+
+Web pages use the same rule: a dead dependency is rendered through `error.jsp` with the service's
+message or `WebUtil.UNAVAILABLE`, never a stack trace (FR-WEB-10).
+
+Compensation and best-effort rules implemented:
+
+- **Book, Billing failure:** release the slot, set the appointment `CANCELLED`, no invoice; return `503` (PRD §16.5).
+- **Book, Notification failure:** booking stands; return `201` with `"notification": "FAILED"`.
+- **Cancel:** the committed `CANCELLED` status is the source of truth; slot release, invoice cancel and `CANCELLED` notification are best effort (PRD §16.2, D3). If Billing is down the invoice stays `ISSUED`; if Doctor is down the release is logged and the slot stays `BOOKED`.
+- **Complete:** Patient `PUT /visits` is called **before** committing `COMPLETED` (D2). Patient down → `503`, appointment stays `CONFIRMED`. If the appointment update itself fails after the visit call, the error is logged.
+
+## Demo accounts
+
+`database/seed-demo-patients.ps1` creates four patients through the Patient API (no SQL inserts,
+PRD §7.3). Password for all four: `demo1234`.
+
+| Email | Insurance | Visits | Use |
+|---|---|---|---|
+| `demo.none@medibook.local` | none | 0 | no insurance |
+| `demo.basic@medibook.local` | BASIC | 0 | 50% cover, capped |
+| `demo.gold@medibook.local` | GOLD | 3 | below loyalty threshold (4) |
+| `demo.gold5@medibook.local` | GOLD | 5 | above threshold, loyalty discount |
+
+Re-running the script tops up visits to the target if needed.
+
+## Phase 3 demo script
+
+1. Fresh database and demo accounts (Windows, Docker Desktop):
+
+   ```powershell
+   .\database\reset-db.ps1
+   docker compose up -d --build
+   .\database\seed-demo-patients.ps1
+   ```
+
+   Check that all five `http://localhost:500X/health` endpoints show `"status": "UP"`.
+   Build and deploy the web app (Quick start steps 2–3).
+
+2. Price check: `demo.gold` (3 visits) with Dr. Mona Khaled (600.00) → **144.00** total (no loyalty
+   discount yet, 80% insurance). `demo.gold5` (5 visits) with Dr. Mona Khaled → **132.00** total
+   (60.00 loyalty discount).
+3. Browser at `http://localhost:8080/medibook/`:
+   - Sign in as `demo.gold@medibook.local` / `demo1234`.
+   - Choose Dr. Mona Khaled, pick a free slot, see the price breakdown (144.00), book.
+   - The confirmation page shows the appointment number, doctor/room, date/time, total and
+     notification status.
+   - **My appointments** lists the booking as `CONFIRMED`; click **Cancel** → the status becomes
+     `CANCELLED` and the slot reappears on the doctor's slots page.
+   - Book the released slot again. Open the **Doctor dashboard**, choose Dr. Mona Khaled and
+     today's date: the appointment appears with the patient name; click **Mark completed**.
+   - The patient profile now shows `completed_visits = 4`; a new quote for Dr. Mona Khaled shows
+     **132.00** (loyalty threshold reached).
+4. Notification console (`docker compose logs -f notification`): a booking prints EMAIL + SMS with
+   `MediBook-4`; cancel prints `CANCELLED`; complete prints `COMPLETED`. Each successful send
+   inserts exactly **2** rows (`EMAIL`, `SMS`) in `notification_log`.
+5. Postman/Newman: run the Happy path folder or the whole collection (96 requests, 96 assertions).
+6. Failure demo: `docker compose stop billing`, then try to book a slot → friendly `503` page and
+   the slot stays `AVAILABLE` (the appointment row is `CANCELLED` with no invoice). Restart with
+   `docker compose start billing`; see the [failure handling table](#failure-handling-prd-166) for
+   the other services.
+7. Reset again before the real presentation so the demo starts clean.
+
+## Design decisions and known limitations
+
+- **D2:** Complete calls Patient `/visits` before committing `COMPLETED`.
+- **D3:** Cancel commits `CANCELLED` first; slot release, invoice cancel and notification are best effort.
+- **D5 / §14.6:** Appointment lists return canonical objects; the JSP enriches with doctor/slot/patient per row. The F1 endpoint returns a `slot` object (FR-FEA-01).
+- **D7:** If both `patient_id` and `doctor_id`+`date` are sent to `GET /api/appointments`, `patient_id` wins.
+- **D10:** `CANCELLED` and `COMPLETED` notifications keep the two-line EMAIL/SMS shape and omit the amount; `CONFIRMED` includes the invoice total.
+- **F2 reschedule was not attempted** (optional bonus). Notification still accepts `RESCHEDULED`, but there is no reschedule endpoint, UI or Postman request.
+- **Doctor down during cancel:** the appointment becomes `CANCELLED` but its slot release is logged and the slot stays `BOOKED` until Doctor is available.
+- **Billing down during cancel:** the appointment becomes `CANCELLED` but the invoice stays `ISSUED` (D3).
+- **Patient visit call succeeded but appointment save failed:** a visit can be counted without `COMPLETED`; the error is logged. The normal path commits after a successful visit call.
+- **Demo scale:** the JSP may make up to N+1 Doctor/Patient calls per page; acceptable for ≤20 rows (§14.6).
 
 ---
 
