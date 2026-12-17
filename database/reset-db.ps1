@@ -1,15 +1,11 @@
-# database/reset-db.ps1
-# Owner: O2 - resets clinic_system to a fresh, seeded state and checks it.
-#
 #   .\database\reset-db.ps1              full reset + verification
 #   .\database\reset-db.ps1 -VerifyOnly  verification only (nothing is erased)
-#
 # Exit code 0 = the database reproduces the demo, 1 = something is wrong.
 param([switch]$VerifyOnly)
 
 Set-Location (Join-Path $PSScriptRoot "..")     # always run from the repo root
 
-# --- 1. reset -------------------------------------------------------
+#1. reset
 if (-not $VerifyOnly) {
     Write-Host "[1/3] erasing the old database volume" -ForegroundColor Cyan
     docker compose down -v
@@ -18,7 +14,7 @@ if (-not $VerifyOnly) {
     docker compose up -d db
 }
 
-# --- 2. wait until MySQL answers -------------------------------------
+#2. wait until MySQL answers
 Write-Host "[3/3] waiting for MySQL" -ForegroundColor Cyan
 $cid = (docker compose ps -q db)
 if (-not $cid) { Write-Host "no db container - is Docker Desktop running?" -ForegroundColor Red; exit 1 }
@@ -26,7 +22,7 @@ $cid = $cid.Trim()
 
 # Docker's own healthcheck reports "healthy" only after MySQL has finished
 # running schema.sql, sample_data.sql and the grant script. First boot on a
-# fresh volume takes about 3-4 minutes (InnoDB init + temp server shutdown).
+# fresh volume takes about 3-4 minutes.
 $up = $false
 for ($i = 1; $i -le 120; $i++) {
     $h = docker inspect --format "{{.State.Health.Status}}" $cid 2>$null
@@ -38,7 +34,7 @@ for ($i = 1; $i -le 120; $i++) {
 }
 if (-not $up) { Write-Host "MySQL did not come up within 10 minutes" -ForegroundColor Red; exit 1 }
 
-# --- 3. verify the seeded data ---------------------------------------
+#3. verify the seeded data
 $want = [ordered]@{
     tables      = 7
     doctors     = 5
@@ -67,7 +63,7 @@ foreach ($k in $want.Keys) {
     }
 }
 
-# --- 4. verdict ------------------------------------------------------
+#4. verdict
 if ($bad -gt 0) {
     Write-Host "RESET FAILED - $bad check(s) wrong" -ForegroundColor Red
     exit 1
