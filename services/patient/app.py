@@ -342,7 +342,7 @@ def get_patient_appointments(patient_id):
         # look up the patient in the patient table 
         cursor.execute(
             """
-            SELECT patient_id AS id, name, email, phone,
+            SELECT patient_id, patient_id AS id, name, email, phone,
                    insurance_plan_code, completed_visits
             FROM patients
             WHERE patient_id = %s
