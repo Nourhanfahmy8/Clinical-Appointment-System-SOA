@@ -1,4 +1,4 @@
-"""MediBook Appointment Service — booking, cancel, complete and reads (PRD 12, 16)."""
+"""MediBook Appointment Service — booking, reschedule, cancel, complete and reads (PRD 12, 16)."""
 
 import datetime
 import logging
@@ -171,6 +171,38 @@ def release_slot(slot_id):
         app.logger.warning("compensation: could not release slot %s", slot_id)
 
 
+def release_slot_checked(slot_id):
+    """Release a slot and report whether it worked (reschedule needs the answer)."""
+    try:
+        status_code, _ = request_json(
+            "Doctor", "PUT",
+            f"{config.DOCTOR_URL}/api/slots/{slot_id}/release",
+        )
+        if status_code == 200:
+            return True
+        app.logger.warning("could not release slot %s: HTTP %s", slot_id, status_code)
+    except ApiError:
+        app.logger.warning("could not release slot %s: Doctor Service is unavailable",
+                           slot_id)
+    return False
+
+
+def reserve_slot_checked(slot_id):
+    """Reserve a slot again when a reschedule has to be rolled back."""
+    try:
+        status_code, _ = request_json(
+            "Doctor", "PUT",
+            f"{config.DOCTOR_URL}/api/slots/{slot_id}/reserve",
+        )
+        if status_code == 200:
+            return True
+        app.logger.error("could not restore slot %s: HTTP %s", slot_id, status_code)
+    except ApiError:
+        app.logger.error("could not restore slot %s: Doctor Service is unavailable",
+                         slot_id)
+    return False
+
+
 def compensate(appointment_id, slot_id):
     """Undo a booking that could not be invoiced (PRD 16.1 step 6)."""
     conn = None
@@ -205,19 +237,21 @@ def cancel_invoice(appointment_id):
 
 
 def notify(appointment_id, notif_type):
-    """Best effort: cancel and complete succeed even if Notification is down."""
+    """Best effort; returns SENT/FAILED so reschedule can report the outcome."""
     try:
         status_code, _ = request_json(
             "Notification", "POST",
             f"{config.NOTIFICATION_URL}/api/notifications/send",
             {"appointment_id": appointment_id, "type": notif_type},
         )
-        if status_code != 201:
-            app.logger.warning("notification %s for appointment %s: HTTP %s",
-                               notif_type, appointment_id, status_code)
+        if status_code == 201:
+            return "SENT"
+        app.logger.warning("notification %s for appointment %s: HTTP %s",
+                           notif_type, appointment_id, status_code)
     except ApiError:
         app.logger.warning("notification %s for appointment %s failed",
                            notif_type, appointment_id)
+    return "FAILED"
 
 
 def parse_slot_date(raw):
@@ -434,6 +468,98 @@ def complete_appointment(appointment_id):
     notify(appointment_id, "COMPLETED")
     updated = find_appointment(appointment_id)
     return jsonify(appointment_json(updated))
+
+
+@app.put("/api/appointments/<appointment_id>/reschedule")
+def reschedule_appointment(appointment_id):
+    appointment_id = path_id(appointment_id, "appointment_id")
+    data = read_json_body()
+    new_slot_id = positive_id(data, "new_slot_id")
+
+    row = find_appointment(appointment_id)
+    if row is None:
+        raise ApiError("NOT_FOUND", f"Appointment {appointment_id} not found", 404)
+    if row["status"] != "CONFIRMED":
+        raise ApiError("INVALID_STATUS",
+                       f"Appointment {appointment_id} is not CONFIRMED", 409)
+
+    old_slot_id = row["slot_id"]
+    if new_slot_id == old_slot_id:
+        raise ApiError("VALIDATION_ERROR",
+                       "new_slot_id must differ from the current slot", 400)
+
+    # Step 2: validate the new slot before anything changes (PRD 15.2)
+    slot = fetch_json("Doctor", f"{config.DOCTOR_URL}/api/slots/{new_slot_id}",
+                      f"Slot {new_slot_id}")
+    if slot.get("doctor_id") != row["doctor_id"]:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            f"Slot {new_slot_id} does not belong to doctor {row['doctor_id']}",
+            400,
+        )
+    if slot.get("status") != "AVAILABLE":
+        raise ApiError("SLOT_NOT_AVAILABLE",
+                       f"Slot {new_slot_id} is already booked", 409)
+
+    # Step 3: reserve the new slot (atomic in the Doctor service)
+    status_code, _ = request_json(
+        "Doctor", "PUT", f"{config.DOCTOR_URL}/api/slots/{new_slot_id}/reserve"
+    )
+    if status_code == 404:
+        raise ApiError("NOT_FOUND", f"Slot {new_slot_id} not found", 404)
+    if status_code == 409:
+        raise ApiError("SLOT_NOT_AVAILABLE",
+                       f"Slot {new_slot_id} is already booked", 409)
+    if status_code != 200:
+        raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
+
+    # Steps 4-5: release the old slot, then move the appointment. Any failure
+    # after the reserve gives the new slot back (PRD 16.5).
+    old_released = False
+    conn = None
+    try:
+        if not release_slot_checked(old_slot_id):
+            raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
+        old_released = True
+
+        try:
+            conn = get_conn()
+            cur = conn.cursor()
+            cur.execute(
+                "UPDATE appointments SET slot_id=%s "
+                "WHERE appointment_id=%s AND status='CONFIRMED'",
+                (new_slot_id, appointment_id),
+            )
+            if cur.rowcount == 0:
+                conn.rollback()
+                raise ApiError("INVALID_STATUS",
+                               f"Appointment {appointment_id} is not CONFIRMED", 409)
+            conn.commit()
+            cur.close()
+        except ApiError:
+            raise
+        except Exception:
+            if conn is not None:
+                conn.rollback()
+            app.logger.exception("appointment %s: could not save the new slot",
+                                 appointment_id)
+            raise ApiError("INTERNAL_ERROR", "Could not save the reschedule", 500)
+    except ApiError:
+        release_slot_checked(new_slot_id)
+        if old_released:
+            reserve_slot_checked(old_slot_id)
+        raise
+    finally:
+        if conn is not None:
+            conn.close()
+
+    # Step 6: notification is best effort; the reschedule already stands.
+    notification = notify(appointment_id, "RESCHEDULED")
+
+    updated = find_appointment(appointment_id)
+    result = appointment_json(updated)
+    result["notification"] = notification
+    return jsonify(result)
 
 
 @app.get("/api/appointments")
