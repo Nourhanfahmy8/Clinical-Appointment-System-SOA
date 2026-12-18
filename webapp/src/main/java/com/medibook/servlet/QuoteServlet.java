@@ -34,7 +34,7 @@ public class QuoteServlet extends HttpServlet {
             return;
         }
         int patientId = (Integer) req.getSession().getAttribute("patient_id");
-        String doctorUrl = AppConfig.get("doctor.service.url");
+        String doctorUrl = AppConfig.serviceUrl("doctor.service.url");
         try {
             ApiResponse docRes = ApiClient.get(doctorUrl + "/api/doctors/" + doctorId);
             if (!docRes.isOk()) {
@@ -60,7 +60,7 @@ public class QuoteServlet extends HttpServlet {
             body.put("patient_id", patientId);
             body.put("doctor_id", doctor.getDoctorId());
             ApiResponse quoteRes = ApiClient.post(
-                    AppConfig.get("billing.service.url") + "/api/billing/quote", gson.toJson(body));
+                    AppConfig.serviceUrl("billing.service.url") + "/api/billing/quote", gson.toJson(body));
             if (!quoteRes.isOk()) {
                 WebUtil.showError(req, resp, quoteRes.errorMessage());
                 return;

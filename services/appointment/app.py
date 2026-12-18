@@ -1,5 +1,6 @@
 """MediBook Appointment Service — booking, reschedule, cancel, complete and reads (PRD 12, 16)."""
 
+import contextlib
 import datetime
 import logging
 import re
@@ -205,6 +206,9 @@ def reserve_slot_checked(slot_id):
 
 def compensate(appointment_id, slot_id):
     """Undo a booking that could not be invoiced (PRD 16.1 step 6)."""
+    # Billing may have committed the invoice before failing (timeout or a
+    # malformed response), so cancel it best-effort before undoing the rest.
+    cancel_invoice(appointment_id)
     conn = None
     try:
         conn = get_conn()
@@ -264,6 +268,132 @@ def parse_slot_date(raw):
     return raw
 
 
+# --- reservation conflicts -------------------------------------------------
+
+def slot_window(slot):
+    """Return (slot_date, start_minute, end_minute) for a 30-minute slot."""
+    date_raw = slot.get("slot_date") if isinstance(slot, dict) else None
+    time_raw = slot.get("start_time") if isinstance(slot, dict) else None
+    invalid = ApiError("SERVICE_UNAVAILABLE",
+                       "Doctor Service returned an invalid response", 503)
+    if (not isinstance(date_raw, str)
+            or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_raw)
+            or not isinstance(time_raw, str)):
+        raise invalid
+    try:
+        datetime.datetime.strptime(date_raw, "%Y-%m-%d")
+    except ValueError:
+        raise invalid
+    match = re.fullmatch(r"(\d{2}):(\d{2})(?::(\d{2}))?", time_raw)
+    if match is None:
+        raise invalid
+    hour, minute, second = (int(part or 0) for part in match.groups())
+    if hour > 23 or minute > 59 or second > 59:
+        raise invalid
+    start = hour * 60 + minute
+    return date_raw, start, start + config.SLOT_DURATION_MINUTES
+
+
+def windows_overlap(first, second):
+    """Half-open 30-minute windows overlap only on the same date."""
+    return (first[0] == second[0]
+            and first[1] < second[2]
+            and second[1] < first[2])
+
+
+@contextlib.contextmanager
+def reservation_locks(patient_id, doctor_id, slot_date):
+    """Serialize conflict check + reserve + save per doctor/date and patient."""
+    names = sorted({
+        f"medibook:doctor:{doctor_id}:{slot_date}",
+        f"medibook:patient:{patient_id}",
+    })
+    conn = get_conn()
+    acquired = []
+    try:
+        cur = conn.cursor()
+        try:
+            for name in names:
+                cur.execute("SELECT GET_LOCK(%s, %s)",
+                            (name, config.LOCK_TIMEOUT))
+                row = cur.fetchone()
+                if row is None or row[0] != 1:
+                    raise ApiError("SERVICE_UNAVAILABLE",
+                                   "The booking system is busy, please try again",
+                                   503)
+                acquired.append(name)
+        finally:
+            cur.close()
+        yield
+    finally:
+        try:
+            if acquired:
+                cur = conn.cursor()
+                try:
+                    for name in reversed(acquired):
+                        cur.execute("SELECT RELEASE_LOCK(%s)", (name,))
+                finally:
+                    cur.close()
+        except mysql.connector.Error:
+            app.logger.warning("could not release reservation locks")
+        finally:
+            conn.close()
+
+
+def check_reservation_conflicts(patient_id, doctor_id, candidate_slot,
+                                exclude_appointment_id=None):
+    """Reject overlapping CONFIRMED appointments for the patient or doctor."""
+    candidate = slot_window(candidate_slot)
+    conn = get_conn()
+    try:
+        cur = conn.cursor(dictionary=True)
+        sql = ("SELECT appointment_id, patient_id, doctor_id, slot_id "
+               "FROM appointments "
+               "WHERE status='CONFIRMED' AND (patient_id=%s OR doctor_id=%s)")
+        params = [patient_id, doctor_id]
+        if exclude_appointment_id is not None:
+            sql += " AND appointment_id <> %s"
+            params.append(exclude_appointment_id)
+        sql += " ORDER BY appointment_id"
+        cur.execute(sql, tuple(params))
+        rows = cur.fetchall()
+        cur.close()
+    finally:
+        conn.close()
+
+    slot_cache = {}
+    doctor_conflict = None
+    for row in rows:
+        slot_id = row["slot_id"]
+        slot = slot_cache.get(slot_id)
+        if slot is None:
+            slot = fetch_json("Doctor",
+                              f"{config.DOCTOR_URL}/api/slots/{slot_id}",
+                              f"Slot {slot_id}")
+            slot_cache[slot_id] = slot
+        other = slot_window(slot)
+        if not windows_overlap(candidate, other):
+            continue
+        date_text, start, _ = other
+        time_text = f"{start // 60:02d}:{start % 60:02d}"
+        if row["patient_id"] == patient_id:
+            raise ApiError(
+                "RESERVATION_CONFLICT",
+                f"Patient {patient_id} already has a confirmed appointment on "
+                f"{date_text} at {time_text}",
+                409,
+            )
+        if row["doctor_id"] == doctor_id and doctor_conflict is None:
+            doctor_conflict = (date_text, time_text)
+    if doctor_conflict is not None:
+        raise ApiError(
+            "RESERVATION_CONFLICT",
+            f"Doctor {doctor_id} already has a confirmed appointment on "
+            f"{doctor_conflict[0]} at {doctor_conflict[1]}",
+            409,
+        )
+
+
 # --- endpoints -------------------------------------------------------------
 
 @app.post("/api/appointments/book")
@@ -293,52 +423,70 @@ def book_appointment():
     # Read the doctor before reserving, so a failure here needs no compensation
     doctor = fetch_json("Doctor", f"{config.DOCTOR_URL}/api/doctors/{doctor_id}",
                         f"Doctor {doctor_id}")
+    candidate_date = slot_window(slot)[0]
 
-    # Step 4: reserve the slot (atomic in the Doctor service)
-    status_code, _ = request_json("Doctor", "PUT",
-                                  f"{config.DOCTOR_URL}/api/slots/{slot_id}/reserve")
-    if status_code == 404:
-        raise ApiError("NOT_FOUND", f"Slot {slot_id} not found", 404)
-    if status_code == 409:
-        raise ApiError("SLOT_NOT_AVAILABLE",
-                       f"Slot {slot_id} is already booked", 409)
-    if status_code != 200:
-        raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
+    # Steps 4-6 run under patient + doctor/date locks so concurrent requests
+    # cannot bypass the overlap check or double-book a slot.
+    with reservation_locks(patient_id, doctor_id, candidate_date):
+        # Re-read the slot under the lock; a concurrent booking may have taken it.
+        slot = fetch_json("Doctor", f"{config.DOCTOR_URL}/api/slots/{slot_id}",
+                          f"Slot {slot_id}")
+        if slot.get("doctor_id") != doctor_id:
+            raise ApiError("VALIDATION_ERROR",
+                           f"Slot {slot_id} does not belong to doctor {doctor_id}", 400)
+        if slot.get("status") != "AVAILABLE":
+            raise ApiError("SLOT_NOT_AVAILABLE",
+                           f"Slot {slot_id} is already booked", 409)
 
-    # Step 5: persist the appointment and commit before any service calls it back
-    try:
-        appointment_id = insert_appointment(patient_id, doctor_id, slot_id, reason)
-    except Exception:
-        app.logger.exception("could not save appointment")
-        release_slot(slot_id)
-        raise ApiError("INTERNAL_ERROR", "Could not save the appointment", 500)
+        # Reject overlapping reservations for this patient (any doctor) or this
+        # doctor (any patient) before touching the slot.
+        check_reservation_conflicts(patient_id, doctor_id, slot)
 
-    # Step 6: issue the invoice; on any failure release the slot and cancel
-    try:
-        status_code, invoice = request_json(
-            "Billing", "POST", f"{config.BILLING_URL}/api/billing/invoices",
-            {"appointment_id": appointment_id,
-             "patient_id": patient_id,
-             "doctor_id": doctor_id},
-        )
-    except ApiError:
-        compensate(appointment_id, slot_id)
-        raise
+        # Step 4: reserve the slot (atomic in the Doctor service)
+        status_code, _ = request_json("Doctor", "PUT",
+                                      f"{config.DOCTOR_URL}/api/slots/{slot_id}/reserve")
+        if status_code == 404:
+            raise ApiError("NOT_FOUND", f"Slot {slot_id} not found", 404)
+        if status_code == 409:
+            raise ApiError("SLOT_NOT_AVAILABLE",
+                           f"Slot {slot_id} is already booked", 409)
+        if status_code != 200:
+            raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
 
-    if status_code != 201 or not isinstance(invoice, dict):
-        compensate(appointment_id, slot_id)
-        raise ApiError("SERVICE_UNAVAILABLE", "Billing Service is unavailable", 503)
+        # Step 5: persist the appointment and commit before any service calls it back
+        try:
+            appointment_id = insert_appointment(patient_id, doctor_id, slot_id, reason)
+        except Exception:
+            app.logger.exception("could not save appointment")
+            release_slot(slot_id)
+            raise ApiError("INTERNAL_ERROR", "Could not save the appointment", 500)
 
-    try:
-        invoice_part = {
-            "total": float(invoice["total"]),
-            "insurance_covered": float(invoice["insurance_covered"]),
-            "booking_fee": float(invoice["booking_fee"]),
-        }
-    except (KeyError, TypeError, ValueError):
-        compensate(appointment_id, slot_id)
-        raise ApiError("SERVICE_UNAVAILABLE",
-                       "Billing Service returned an invalid response", 503)
+        # Step 6: issue the invoice; on any failure release the slot and cancel
+        try:
+            status_code, invoice = request_json(
+                "Billing", "POST", f"{config.BILLING_URL}/api/billing/invoices",
+                {"appointment_id": appointment_id,
+                 "patient_id": patient_id,
+                 "doctor_id": doctor_id},
+            )
+        except ApiError:
+            compensate(appointment_id, slot_id)
+            raise
+
+        if status_code != 201 or not isinstance(invoice, dict):
+            compensate(appointment_id, slot_id)
+            raise ApiError("SERVICE_UNAVAILABLE", "Billing Service is unavailable", 503)
+
+        try:
+            invoice_part = {
+                "total": float(invoice["total"]),
+                "insurance_covered": float(invoice["insurance_covered"]),
+                "booking_fee": float(invoice["booking_fee"]),
+            }
+        except (KeyError, TypeError, ValueError):
+            compensate(appointment_id, slot_id)
+            raise ApiError("SERVICE_UNAVAILABLE",
+                           "Billing Service returned an invalid response", 503)
 
     # Step 7: notification failure must not fail the booking
     notification = "FAILED"
@@ -497,61 +645,105 @@ def reschedule_appointment(appointment_id):
             f"Slot {new_slot_id} does not belong to doctor {row['doctor_id']}",
             400,
         )
+    candidate_date = slot_window(slot)[0]
     if slot.get("status") != "AVAILABLE":
         raise ApiError("SLOT_NOT_AVAILABLE",
                        f"Slot {new_slot_id} is already booked", 409)
 
-    # Step 3: reserve the new slot (atomic in the Doctor service)
-    status_code, _ = request_json(
-        "Doctor", "PUT", f"{config.DOCTOR_URL}/api/slots/{new_slot_id}/reserve"
-    )
-    if status_code == 404:
-        raise ApiError("NOT_FOUND", f"Slot {new_slot_id} not found", 404)
-    if status_code == 409:
-        raise ApiError("SLOT_NOT_AVAILABLE",
-                       f"Slot {new_slot_id} is already booked", 409)
-    if status_code != 200:
-        raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
+    with reservation_locks(row["patient_id"], row["doctor_id"], candidate_date):
+        # Re-read under the lock: a concurrent cancel or reschedule may have
+        # changed the appointment after the initial validation above.
+        current = find_appointment(appointment_id)
+        if current is None:
+            raise ApiError("NOT_FOUND", f"Appointment {appointment_id} not found", 404)
+        if current["status"] != "CONFIRMED":
+            raise ApiError("INVALID_STATUS",
+                           f"Appointment {appointment_id} is not CONFIRMED", 409)
+        old_slot_id = current["slot_id"]
+        if new_slot_id == old_slot_id:
+            raise ApiError("VALIDATION_ERROR",
+                           "new_slot_id must differ from the current slot", 400)
 
-    # Steps 4-5: release the old slot, then move the appointment. Any failure
-    # after the reserve gives the new slot back (PRD 16.5).
-    old_released = False
-    conn = None
-    try:
-        if not release_slot_checked(old_slot_id):
-            raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
-        old_released = True
-
-        try:
-            conn = get_conn()
-            cur = conn.cursor()
-            cur.execute(
-                "UPDATE appointments SET slot_id=%s "
-                "WHERE appointment_id=%s AND status='CONFIRMED'",
-                (new_slot_id, appointment_id),
+        # Re-read the new slot under the lock; a concurrent booking may have
+        # taken it, and this keeps SLOT_NOT_AVAILABLE ahead of overlap errors.
+        slot = fetch_json("Doctor",
+                          f"{config.DOCTOR_URL}/api/slots/{new_slot_id}",
+                          f"Slot {new_slot_id}")
+        if slot.get("doctor_id") != current["doctor_id"]:
+            raise ApiError(
+                "VALIDATION_ERROR",
+                f"Slot {new_slot_id} does not belong to doctor {current['doctor_id']}",
+                400,
             )
-            if cur.rowcount == 0:
-                conn.rollback()
-                raise ApiError("INVALID_STATUS",
-                               f"Appointment {appointment_id} is not CONFIRMED", 409)
-            conn.commit()
-            cur.close()
+        if slot.get("status") != "AVAILABLE":
+            raise ApiError("SLOT_NOT_AVAILABLE",
+                           f"Slot {new_slot_id} is already booked", 409)
+
+        # Reject overlaps before touching the new slot. The appointment being
+        # moved is excluded from the check.
+        check_reservation_conflicts(
+            current["patient_id"], current["doctor_id"], slot,
+            exclude_appointment_id=appointment_id,
+        )
+
+        # Step 3: reserve the new slot (atomic in the Doctor service)
+        status_code, _ = request_json(
+            "Doctor", "PUT", f"{config.DOCTOR_URL}/api/slots/{new_slot_id}/reserve"
+        )
+        if status_code == 404:
+            raise ApiError("NOT_FOUND", f"Slot {new_slot_id} not found", 404)
+        if status_code == 409:
+            raise ApiError("SLOT_NOT_AVAILABLE",
+                           f"Slot {new_slot_id} is already booked", 409)
+        if status_code != 200:
+            raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
+
+        # Steps 4-5: release the old slot, then move the appointment. Any
+        # failure after the reserve gives the new slot back (PRD 16.5).
+        old_released = False
+        conn = None
+        try:
+            if not release_slot_checked(old_slot_id):
+                raise ApiError("SERVICE_UNAVAILABLE", "Doctor Service is unavailable", 503)
+            old_released = True
+
+            try:
+                conn = get_conn()
+                cur = conn.cursor()
+                cur.execute(
+                    "UPDATE appointments SET slot_id=%s "
+                    "WHERE appointment_id=%s AND status='CONFIRMED'",
+                    (new_slot_id, appointment_id),
+                )
+                if cur.rowcount == 0:
+                    conn.rollback()
+                    raise ApiError("INVALID_STATUS",
+                                   f"Appointment {appointment_id} is not CONFIRMED", 409)
+                conn.commit()
+                cur.close()
+            except ApiError:
+                raise
+            except Exception:
+                if conn is not None:
+                    conn.rollback()
+                app.logger.exception("appointment %s: could not save the new slot",
+                                     appointment_id)
+                raise ApiError("INTERNAL_ERROR", "Could not save the reschedule", 500)
         except ApiError:
+            release_slot_checked(new_slot_id)
+            if old_released:
+                reserve_slot_checked(old_slot_id)
             raise
         except Exception:
-            if conn is not None:
-                conn.rollback()
-            app.logger.exception("appointment %s: could not save the new slot",
+            app.logger.exception("appointment %s: could not check or save reschedule",
                                  appointment_id)
+            release_slot_checked(new_slot_id)
+            if old_released:
+                reserve_slot_checked(old_slot_id)
             raise ApiError("INTERNAL_ERROR", "Could not save the reschedule", 500)
-    except ApiError:
-        release_slot_checked(new_slot_id)
-        if old_released:
-            reserve_slot_checked(old_slot_id)
-        raise
-    finally:
-        if conn is not None:
-            conn.close()
+        finally:
+            if conn is not None:
+                conn.close()
 
     # Step 6: notification is best effort; the reschedule already stands.
     notification = notify(appointment_id, "RESCHEDULED")

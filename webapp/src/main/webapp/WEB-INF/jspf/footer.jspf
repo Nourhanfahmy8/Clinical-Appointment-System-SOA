@@ -1,0 +1,6 @@
+</main>
+<footer class="footer">
+    <strong><c:out value="${clinicName}"/></strong> · Simple appointments, clearly explained.
+</footer>
+</body>
+</html>

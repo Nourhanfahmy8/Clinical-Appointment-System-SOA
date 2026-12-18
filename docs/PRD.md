@@ -286,6 +286,7 @@ Every response body is JSON. Never return HTML, never return a Python traceback,
 | 401 | `INVALID_CREDENTIALS` | Wrong email **or** password |
 | 404 | `NOT_FOUND` | ID does not exist |
 | 409 | `SLOT_NOT_AVAILABLE` | Slot already booked |
+| 409 | `RESERVATION_CONFLICT` | Overlapping `CONFIRMED` appointment for the patient or the doctor |
 | 409 | `EMAIL_EXISTS` | Email already registered |
 | 409 | `INVALID_STATUS` | State transition not allowed |
 | 503 | `SERVICE_UNAVAILABLE` | A dependency is down or timed out |
@@ -550,7 +551,8 @@ Follows §16.1 exactly. Body: `patient_id`, `doctor_id`, `slot_id`, `reason`.
    "notification": "SENT"}
   ```
   `notification` is `"SENT"` or `"FAILED"` — never an error, never `null`.
-- **Errors:** `400` (missing field, non-positive ID, slot belongs to another doctor), `404` (patient/slot not found), `409 SLOT_NOT_AVAILABLE`, `503` (dependency down, after compensation).
+- **Errors:** `400` (missing field, non-positive ID, slot belongs to another doctor), `404` (patient/slot not found), `409 SLOT_NOT_AVAILABLE`, `409 RESERVATION_CONFLICT`, `503` (dependency down, after compensation).
+- **Reservation rules:** a slot is a 30-minute window. A `CONFIRMED` appointment blocks every overlapping window for the same patient (any doctor) and for the same doctor (any patient); adjacent windows do not overlap. Check under a per-patient and per-doctor/date lock before reserving, so concurrent requests cannot bypass the rule.
 
 ### FR-APT-02 `GET /api/appointments/{appointment_id}`
 
@@ -732,10 +734,10 @@ Skip this section if time runs short — it costs no required marks.
 **FR-FEA-03 `PUT /api/appointments/{appointment_id}/reschedule`** — owner O1.
 
 - **Body:** `new_slot_id`.
-- **Rules:** appointment must be `CONFIRMED`; the new slot must belong to the **same doctor**; the new slot must be `AVAILABLE`.
+- **Rules:** appointment must be `CONFIRMED`; the new slot must belong to the **same doctor**; the new slot must be `AVAILABLE`; the new window must not overlap another `CONFIRMED` appointment for the same patient (any doctor) or the same doctor (any patient).
 - **Order (do not reorder):**
   1. Validate appointment exists and is `CONFIRMED` (`404` / `409 INVALID_STATUS`).
-  2. `GET /api/slots/{new_slot_id}` → must exist (`404`), same `doctor_id` (`400`), `AVAILABLE`.
+  2. `GET /api/slots/{new_slot_id}` → must exist (`404`), same `doctor_id` (`400`), `AVAILABLE`; reject overlaps (`409 RESERVATION_CONFLICT`).
   3. `PUT /api/slots/{new_slot_id}/reserve` → `409 SLOT_NOT_AVAILABLE` on race.
   4. `PUT /api/slots/{old_slot_id}/release`.
   5. `UPDATE appointments SET slot_id = new_slot_id` and commit.
@@ -743,7 +745,7 @@ Skip this section if time runs short — it costs no required marks.
 - **Invoice does not change** (same doctor, same fee).
 - **Compensation:** if step 5 fails after step 3, release the new slot and keep the old one. If step 4 fails after step 3, release the new slot too (log the inconsistency).
 - **Returns:** `200` + updated appointment (plus `"notification"`).
-- **Errors:** `400`, `404`, `409 INVALID_STATUS`, `409 SLOT_NOT_AVAILABLE`, `503`.
+- **Errors:** `400`, `404`, `409 INVALID_STATUS`, `409 SLOT_NOT_AVAILABLE`, `409 RESERVATION_CONFLICT`, `503`.
 
 **FR-FEA-04 Reschedule UI** — owner O6: button on `my-appointments.jsp` → `slots.jsp?doctor_id=X&reschedule=appointment_id` → confirm → `RescheduleServlet` → back to my-appointments.
 
@@ -770,7 +772,7 @@ Failure handling is **graded**. Invariants that must never break:
 | 7 | `POST /api/notifications/send` (`CONFIRMED`) | **Booking still succeeds**: return `201` with `"notification": "FAILED"` |
 | 8 | Return `201` booking response | — |
 
-**Notes:** the appointment must be committed before step 7 because Notification calls back `GET /api/appointments/{id}`. Compensation in step 6 is the single most graded behaviour in Phase 3 — test it by stopping Billing.
+**Notes:** the appointment must be committed before step 7 because Notification calls back `GET /api/appointments/{id}`. Compensation in step 6 is the single most graded behaviour in Phase 3 — test it by stopping Billing. Before step 4, reject an overlapping `CONFIRMED` appointment for the patient (any doctor) or the doctor (any patient) with `409 RESERVATION_CONFLICT`; perform this check, the reserve and the insert under a per-patient + per-doctor/date lock so concurrent requests cannot create an overlap.
 
 ### 16.2 Cancel — `PUT /api/appointments/{id}/cancel`
 
@@ -994,6 +996,7 @@ Shadow duties: write the partner's Postman requests, review their PRs, and be ab
 - [ ] Quote for: no insurance, BASIC, GOLD, STAFF (cap), below threshold, at threshold.
 - [ ] Book → confirmation values match Postman.
 - [ ] Two browsers book the same slot → second gets a friendly `SLOT_NOT_AVAILABLE`.
+- [ ] Same patient tries two doctors at the same time → `RESERVATION_CONFLICT`; two patients try overlapping slots with one doctor → `RESERVATION_CONFLICT`; adjacent 30-minute slots still succeed.
 - [ ] Cancel → slot reappears → a different patient books it.
 - [ ] Complete → `completed_visits` increments → next quote shows the discount.
 - [ ] *(Bonus)* Reschedule → old slot free, new slot booked, total unchanged.
@@ -1287,6 +1290,7 @@ FLUSH PRIVILEGES;
 | 401 | `INVALID_CREDENTIALS` | Wrong email or password | `"Wrong email or password"` |
 | 404 | `NOT_FOUND` | Unknown patient/doctor/slot/appointment/plan/invoice | `"Patient 99 not found"` |
 | 409 | `SLOT_NOT_AVAILABLE` | Reserve a booked slot | `"Slot 12 is already booked"` |
+| 409 | `RESERVATION_CONFLICT` | Overlapping `CONFIRMED` appointment for the patient (any doctor) or the doctor (any patient) | `"Doctor 4 already has a confirmed appointment on 2026-12-19 at 12:00"` |
 | 409 | `EMAIL_EXISTS` | Register an existing email | `"Email sara@example.com is already registered"` |
 | 409 | `INVALID_STATUS` | Cancel a cancelled appointment, release a free slot, cancel a cancelled invoice | `"Appointment 15 is CANCELLED"` |
 | 503 | `SERVICE_UNAVAILABLE` | Dependency down or timed out | `"Billing service is unavailable"` |

@@ -1,29 +1,29 @@
 {
   "info": {
     "name": "MediBook-4 — Phase 3",
-    "description": "MediBook-4 (T = 4) collection for Phases 1–3 including the F2 reschedule bonus.\n\nRun it top to bottom against a freshly seeded database (the Appointment folder books real slots and the Happy path folder creates its own patient). Reset with `docker compose down -v` then `docker compose up -d --build` (or `database/reset-db.ps1` on Windows).\n\nFolders: Health, Doctor, Patient, Billing, Appointment, Notification, Happy path. Every endpoint has its error cases and assertions. 503 cases are documented in the README (§16.6), not scripted.",
+    "description": "MediBook-4 (T = 4) collection for Phases 1–3 including the F2 reschedule bonus.\n\nRun it top to bottom against a freshly seeded database (the Appointment folder books real slots and the Happy path folder creates its own patient). Reset with `docker compose down -v` then `docker compose up -d --build` (or `database/reset-db.ps1` on Windows).\n\nFolders: Health, Doctor, Patient, Billing, Appointment, Notification, Happy path. Every endpoint has its error cases and assertions. 503 cases are documented in the README (§16.6), not scripted.\n\nThe Appointment folder also covers the 30-minute patient/doctor reservation conflict rules.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base_doctor",
-      "value": "http://localhost:5002"
+      "value": "http://127.0.0.1:5002"
     },
     {
       "key": "base_patient",
-      "value": "http://localhost:5004"
+      "value": "http://127.0.0.1:5004"
     },
     {
       "key": "base_billing",
-      "value": "http://localhost:5003"
+      "value": "http://127.0.0.1:5003"
     },
     {
       "key": "base_appointment",
-      "value": "http://localhost:5001"
+      "value": "http://127.0.0.1:5001"
     },
     {
       "key": "base_notification",
-      "value": "http://localhost:5005"
+      "value": "http://127.0.0.1:5005"
     },
     {
       "key": "doctor_id",
@@ -881,7 +881,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('test_email', 'phase1.' + Date.now() + '@example.com');"
+                  "pm.collectionVariables.set('test_email', 'phase3.' + Date.now() + '@example.com');"
                 ]
               }
             },
@@ -1649,7 +1649,7 @@
     },
     {
       "name": "Appointment",
-      "description": "Books a real slot end to end. Run against a freshly seeded database, top to bottom: this folder reserves slot_id and creates appointment_id.",
+      "description": "Books a real slot end to end. Run against a freshly seeded database, top to bottom: this folder reserves slot_id and creates appointment_id. The final requests check the patient/doctor 30-minute overlap rules on booking and rescheduling.",
       "item": [
         {
           "name": "01 available slots (sets slot_id)",
@@ -3605,6 +3605,416 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "50 available slots for reservation tests (sets conflict_* variables)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with two slots on a date without the patient's appointment\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const slots = pm.response.json();",
+                  "  const busyDate = pm.collectionVariables.get('reschedule_slot_date');",
+                  "  const dates = [...new Set(slots.map(s => s.slot_date))].filter(d => d !== busyDate);",
+                  "  pm.expect(dates).to.not.be.empty;",
+                  "  const sameDate = slots.filter(s => s.slot_date === dates[0]);",
+                  "  pm.expect(sameDate.length).to.be.at.least(2);",
+                  "  pm.collectionVariables.set('conflict_date', dates[0]);",
+                  "  pm.collectionVariables.set('conflict_doc4_slot_1', sameDate[0].slot_id);",
+                  "  pm.collectionVariables.set('conflict_doc4_slot_2', sameDate[1].slot_id);",
+                  "  pm.collectionVariables.set('conflict_time_1', sameDate[0].start_time);",
+                  "  pm.collectionVariables.set('conflict_time_2', sameDate[1].start_time);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/doctors/4/slots",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "doctors",
+                "4",
+                "slots"
+              ]
+            },
+            "description": "Doctor 4 is untouched by the rest of the folder. Pick two slots on the same date, avoiding the date of the patient's existing confirmed appointment."
+          }
+        },
+        {
+          "name": "51 matching slots for doctor 5 (sets conflict_doc5_* variables)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with the same date and times on doctor 5\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const slots = pm.response.json();",
+                  "  const date = pm.collectionVariables.get('conflict_date');",
+                  "  const t1 = pm.collectionVariables.get('conflict_time_1');",
+                  "  const t2 = pm.collectionVariables.get('conflict_time_2');",
+                  "  const s1 = slots.find(s => s.slot_date === date && s.start_time === t1);",
+                  "  const s2 = slots.find(s => s.slot_date === date && s.start_time === t2);",
+                  "  pm.expect(s1).to.be.an('object');",
+                  "  pm.expect(s2).to.be.an('object');",
+                  "  pm.collectionVariables.set('conflict_doc5_slot_1', s1.slot_id);",
+                  "  pm.collectionVariables.set('conflict_doc5_slot_2', s2.slot_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/doctors/5/slots",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "doctors",
+                "5",
+                "slots"
+              ]
+            },
+            "description": "Doctor 5 has the same seeded times as doctor 4, so it can create a patient overlap across doctors."
+          }
+        },
+        {
+          "name": "52 book doctor 4 at the first time (sets conflict_appointment_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 CONFIRMED\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql('CONFIRMED');",
+                  "  pm.collectionVariables.set('conflict_appointment_id', b.appointment_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_appointment}}/api/appointments/book",
+              "host": [
+                "{{base_appointment}}"
+              ],
+              "path": [
+                "api",
+                "appointments",
+                "book"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"doctor_id\": 4,\n  \"slot_id\": {{conflict_doc4_slot_1}},\n  \"reason\": \"Reservation conflict test: first doctor\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "53 book doctor 5 at the adjacent second time -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 CONFIRMED\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql('CONFIRMED');",
+                  "  pm.collectionVariables.set('conflict_doc5_appointment_id', b.appointment_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_appointment}}/api/appointments/book",
+              "host": [
+                "{{base_appointment}}"
+              ],
+              "path": [
+                "api",
+                "appointments",
+                "book"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"doctor_id\": 5,\n  \"slot_id\": {{conflict_doc5_slot_2}},\n  \"reason\": \"Reservation conflict test: adjacent is allowed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "54 same patient at the same time with another doctor -> 409 RESERVATION_CONFLICT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 RESERVATION_CONFLICT (patient)\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e.code).to.eql('RESERVATION_CONFLICT');",
+                  "  pm.expect(e.message).to.include('Patient');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_appointment}}/api/appointments/book",
+              "host": [
+                "{{base_appointment}}"
+              ],
+              "path": [
+                "api",
+                "appointments",
+                "book"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"doctor_id\": 5,\n  \"slot_id\": {{conflict_doc5_slot_1}},\n  \"reason\": \"Reservation conflict test: patient overlap\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "55 conflicting doctor 5 slot stayed AVAILABLE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 AVAILABLE\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('AVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/{{conflict_doc5_slot_1}}",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "{{conflict_doc5_slot_1}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "56 reschedule onto the same time as the patient's other doctor -> 409 RESERVATION_CONFLICT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 RESERVATION_CONFLICT (patient)\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e.code).to.eql('RESERVATION_CONFLICT');",
+                  "  pm.expect(e.message).to.include('Patient');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_appointment}}/api/appointments/{{conflict_doc5_appointment_id}}/reschedule",
+              "host": [
+                "{{base_appointment}}"
+              ],
+              "path": [
+                "api",
+                "appointments",
+                "{{conflict_doc5_appointment_id}}",
+                "reschedule"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"new_slot_id\": {{conflict_doc5_slot_1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "57 failed reschedule kept the candidate slot AVAILABLE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 AVAILABLE\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('AVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/{{conflict_doc5_slot_1}}",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "{{conflict_doc5_slot_1}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "58 failed reschedule kept the appointment at the second time",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 CONFIRMED at conflict_doc5_slot_2\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const a = pm.response.json();",
+                  "  pm.expect(a.status).to.eql('CONFIRMED');",
+                  "  pm.expect(a.slot_id).to.eql(Number(pm.collectionVariables.get('conflict_doc5_slot_2')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_appointment}}/api/appointments/{{conflict_doc5_appointment_id}}",
+              "host": [
+                "{{base_appointment}}"
+              ],
+              "path": [
+                "api",
+                "appointments",
+                "{{conflict_doc5_appointment_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "59 failed reschedule kept the old slot BOOKED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 BOOKED\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('BOOKED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_doctor}}/api/slots/{{conflict_doc5_slot_2}}",
+              "host": [
+                "{{base_doctor}}"
+              ],
+              "path": [
+                "api",
+                "slots",
+                "{{conflict_doc5_slot_2}}"
+              ]
             }
           }
         }

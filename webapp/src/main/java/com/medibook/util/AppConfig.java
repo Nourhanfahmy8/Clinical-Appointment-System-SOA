@@ -23,6 +23,17 @@ public final class AppConfig {
     public static String get(String key) {
         return PROPS.getProperty(key);
     }
+
+    /**
+     * Service URLs come from config.properties locally, but Docker passes
+     * PATIENT_SERVICE_URL, DOCTOR_SERVICE_URL, ... so the containers can use
+     * their compose service names instead of 127.0.0.1.
+     */
+    public static String serviceUrl(String key) {
+        String envName = key.toUpperCase().replace('.', '_');
+        String fromEnv = System.getenv(envName);
+        return (fromEnv == null || fromEnv.isBlank()) ? get(key) : fromEnv;
+    }
     public static int teamNumber() {
         return Integer.parseInt(get("team.number").trim());
     }

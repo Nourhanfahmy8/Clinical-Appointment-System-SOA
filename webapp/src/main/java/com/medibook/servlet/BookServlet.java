@@ -50,7 +50,7 @@ public class BookServlet extends HttpServlet {
         body.put("reason", reason);
         try {
             ApiResponse res = ApiClient.post(
-                    AppConfig.get("appointment.service.url") + "/api/appointments/book",
+                    AppConfig.serviceUrl("appointment.service.url") + "/api/appointments/book",
                     gson.toJson(body));
             if (!res.isOk()) {
                 WebUtil.showError(req, resp, res.errorMessage());

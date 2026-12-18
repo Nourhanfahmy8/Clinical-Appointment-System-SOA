@@ -6,8 +6,9 @@ A booking and billing system for a private clinic: one Java JSP web application 
 gateway) and five Python Flask microservices. Each service owns its tables and runs on its own
 port; services talk only over REST with JSON.
 
-> **Status:** Phase 3 (full system) — submission build. The optional F2 reschedule
-> API is implemented and covered by Postman; its JSP button is the remaining web-app task.
+> **Status:** Phase 3 (full system) — submission build. Required Phase 3 features and the optional
+> F2 reschedule bonus (API + JSP UI) are implemented. The whole stack, including the web app runs
+> with Docker Compose.
 >
 > Full specification: [`docs/PRD.md`](docs/PRD.md)
 
@@ -74,8 +75,8 @@ Each service folder contains exactly three files: `app.py`, `config.py`, `requir
 ```
 medibook-4/
 ├── README.md
-├── Dockerfile                  one image for all five services
-├── docker-compose.yml          MySQL + the five services
+├── Dockerfile                  one image for all five Python services
+├── docker-compose.yml          MySQL + five services + webapp
 ├── docs/PRD.md
 ├── database/
 │   ├── schema.sql
@@ -91,6 +92,8 @@ medibook-4/
 │   ├── patient/
 │   └── notification/
 ├── webapp/                     the JSP/Servlet project (owner O6)
+│   ├── Dockerfile              Maven WAR build → Tomcat 10.1
+│   └── src/main/webapp/        JSPs, shared header/footer, css/app.css
 └── postman/
     ├── medibook-4.postman_collection.json
     └── medibook-4.postman_environment.json
@@ -98,21 +101,22 @@ medibook-4/
 
 ---
 
-## Quick start (Windows)
+## Quick start (Windows, Docker)
 
-Install **Docker Desktop**, **JDK 17**, **Maven**, and **Tomcat 10.1**. From the project folder:
+Install **Docker Desktop** and open a PowerShell terminal in the project folder.
 
-1. Start MySQL and the five services:
+1. Start the complete stack (MySQL, the five services, and the web app):
 
    ```powershell
    docker compose up -d --build
    docker compose ps
    ```
 
-   On its first start, Docker creates the database and sample doctors, slots, and insurance plans.
+   On its first start, Docker creates the database and seeds sample doctors, slots, and insurance
+   plans. The `webapp` image builds `medibook.war` with Maven and deploys it to Tomcat automatically.
 
    For a guaranteed fresh demo database (erases the Docker volume, re-seeds and verifies the
-   counts), then restart the services and create the demo accounts:
+   counts), recreate the stack and create the four demo accounts:
 
    ```powershell
    .\database\reset-db.ps1
@@ -120,28 +124,29 @@ Install **Docker Desktop**, **JDK 17**, **Maven**, and **Tomcat 10.1**. From the
    .\database\seed-demo-patients.ps1
    ```
 
-2. Build the web app:
+2. Open **http://localhost:8080/medibook/**.
 
-   ```powershell
-   Set-Location webapp
-   mvn clean package
-   ```
+3. Select **Create an account** and register, or sign in with a demo account such as
+   `demo.gold@medibook.local` / `demo1234` (password for all demo accounts).
 
-3. Copy `webapp\target\medibook.war` into Tomcat's `webapps` folder and start Tomcat. Open
-   **http://localhost:8080/medibook/**. In an IDE, deploy the WAR to Tomcat 10.1 with context path
-   `/medibook`.
+4. From the UI:
+   - **Doctors**: browse doctors, filter by specialty, view available times, see the price
+     breakdown, and confirm a booking.
+   - **My appointments**: see every appointment and its status; cancel a confirmed appointment or
+     reschedule it to another available time with the same doctor.
+   - **Doctor dashboard**: pick a doctor and date, see that day's patients, and mark a confirmed
+     visit as completed.
 
-4. Select **Create an account**, register, then sign in. Use an 11-digit phone starting with `01`
-   (example `01098765432`) and a password of 6 or more characters. After sign-in, choose a doctor
-   to view available slots.
-
-Check that `http://localhost:5004/health` shows the Patient service as `UP`. View service output
-with `docker compose logs -f patient`. Stop services with `docker compose down`. Data is retained;
-only use `docker compose down -v` when you intend to erase the Docker database and its demo data.
+Check that `http://localhost:5004/health` shows the Patient service as `UP`. View output with
+`docker compose logs -f appointment` (or `webapp`, `patient`, etc.). Stop everything with
+`docker compose down`. Data is retained; only use `docker compose down -v` when you intend to
+erase the Docker database and its demo data.
 
 `docs/PRD.md` documents every endpoint and page. The servlets behind the pages live in
 `webapp/src/main/java/com/medibook/servlet/`, the JSPs in `webapp/src/main/webapp/`, and the
-service URLs plus HTTP timeout in `webapp/src/main/resources/config.properties`. API testing is
+local service URLs plus HTTP timeout in `webapp/src/main/resources/config.properties`. Docker
+overrides those URLs with `PATIENT_SERVICE_URL`, `DOCTOR_SERVICE_URL`, `BILLING_SERVICE_URL`,
+`APPOINTMENT_SERVICE_URL`, and `NOTIFICATION_SERVICE_URL` service-name addresses. API testing is
 described in [Postman](#4-postman), and the full walkthrough is in the
 [Phase 3 demo script](#phase-3-demo-script).
 
@@ -200,10 +205,19 @@ curl http://localhost:5004/health   # {"service": "patient",     "status": "UP"}
 curl http://localhost:5005/health   # {"service": "notification","status": "UP"}
 ```
 
-### 3. Web app
+### 3. Web app (without Docker)
 
-Open `webapp/` in NetBeans/IntelliJ/Eclipse, deploy to Tomcat 10.x, browse to
-<http://localhost:8080/>.
+Build the WAR and deploy it to Tomcat 10.1 with context path `/medibook`:
+
+```bash
+cd webapp
+mvn clean package
+# copy target/medibook.war to Tomcat's webapps/ folder, then start Tomcat
+```
+
+Alternatively open `webapp/` in NetBeans/IntelliJ/Eclipse and deploy it to Tomcat 10.x. Make sure
+the services listen on the `127.0.0.1` URLs in `webapp/src/main/resources/config.properties`, then
+browse to <http://localhost:8080/medibook/>.
 
 ### 4. Postman
 
@@ -222,14 +236,13 @@ Newman (same run as Postman Runner):
 newman run postman/medibook-4.postman_collection.json -e postman/medibook-4.postman_environment.json
 ```
 
-Expected on a freshly seeded database: **114 requests, 114 assertions, 0 failures**. The collection
+Expected on a freshly seeded database: **124 requests, 124 assertions, 0 failures**. The collection
 books real slots, so reset the database before re-running. The 503 failure cases are manual; the
 matrix is below.
 
-### 5. Docker (optional)
+### 5. Docker (full stack)
 
-The manual steps above are the primary way to run the project. Docker is a convenience that
-starts MySQL and all five services with one command:
+Start MySQL, all five services, and the web app with one command:
 
 ```bash
 docker compose up -d --build
@@ -237,21 +250,26 @@ docker compose ps
 docker compose logs -f appointment
 ```
 
-Services listen on the same ports (5001–5005), so Postman and the web app work unchanged.
-Reset the database and re-seed with `docker compose down -v`.
+The web app is built from `webapp/Dockerfile` (Maven WAR build on Tomcat 10.1) and is available at
+<http://localhost:8080/medibook/>. The five services listen on the same ports (5001–5005), so
+Postman works unchanged. Reset the database and re-seed with `docker compose down -v` followed by
+`docker compose up -d --build`.
 
 How it fits together:
 
-- `Dockerfile` is one image definition for all five services; compose passes `SERVICE_DIR`.
+- `Dockerfile` is one image definition for all five Python services; compose passes `SERVICE_DIR`.
 - `config.py` reads `DB_HOST`, `SERVICE_HOST` and the peer URLs from environment variables.
   The defaults are the local values, so `python app.py` still works without Docker.
 - `config.py` is copied into the image, so re-run `docker compose up -d --build` after editing
   it (for example when `T` changes).
+- `webapp` uses its own image. Compose passes `PATIENT_SERVICE_URL`, `DOCTOR_SERVICE_URL`,
+  `BILLING_SERVICE_URL`, `APPOINTMENT_SERVICE_URL`, and `NOTIFICATION_SERVICE_URL` as container
+  service names; `AppConfig.serviceUrl` reads them when set and falls back to
+  `config.properties` otherwise.
 - `schema.sql` creates `clinic_user@'localhost'`; `docker/initdb/03-grant.sql` adds the same
   limited account for `'%'`, because a container connects from a different host than `localhost`.
   Privileges are identical: `SELECT, INSERT, UPDATE`.
 - MySQL runs `schema.sql`, then `sample_data.sql`, then the grant.
-- The web app is not in the compose file yet; it needs the JSP project from O6.
 
 ---
 
@@ -274,6 +292,23 @@ Notification accepts `CONFIRMED`, `CANCELLED`, `COMPLETED` and `RESCHEDULED`; re
 The reschedule endpoint follows the PRD §15.2 order exactly: validate, reserve the new slot,
 release the old slot, update the appointment, then notify. The invoice is not touched (same
 doctor and fee), and a notification failure returns `200` with `"notification": "FAILED"`.
+
+### Reservation conflict rules
+
+Slots are 30-minute windows (`start_time` to `start_time + 30 minutes`). `book` and `reschedule`
+enforce two rules for `CONFIRMED` appointments:
+
+- A patient cannot hold two overlapping appointments, even with different doctors. The same start
+  time counts as an overlap.
+- A doctor cannot have two overlapping appointments with different patients, even when the two
+  slots have different `slot_id` values (for example 12:00 and 12:15).
+- Adjacent windows are allowed: 11:30–12:00 and 12:00–12:30 do not overlap.
+
+A violation returns `409 RESERVATION_CONFLICT`; the candidate slot stays `AVAILABLE`, the existing
+appointment is unchanged, and (for a failed reschedule) the old slot stays `BOOKED`. The conflict
+check, slot reserve, appointment write and old-slot release run under MySQL named locks for the
+patient and the candidate doctor/date, so concurrent requests cannot bypass the check. A race for the
+same slot still returns `409 SLOT_NOT_AVAILABLE` from the Doctor service.
 
 ## Failure handling (PRD §16.6)
 
@@ -323,7 +358,7 @@ Re-running the script tops up visits to the target if needed.
    ```
 
    Check that all five `http://localhost:500X/health` endpoints show `"status": "UP"`.
-   Build and deploy the web app (Quick start steps 2–3).
+   Open the web app at `http://localhost:8080/medibook/`.
 
 2. Price check: `demo.gold` (3 visits) with Dr. Mona Khaled (600.00) → **144.00** total (no loyalty
    discount yet, 80% insurance). `demo.gold5` (5 visits) with Dr. Mona Khaled → **132.00** total
@@ -339,17 +374,18 @@ Re-running the script tops up visits to the target if needed.
      today's date: the appointment appears with the patient name; click **Mark completed**.
    - The patient profile now shows `completed_visits = 4`; a new quote for Dr. Mona Khaled shows
      **132.00** (loyalty threshold reached).
-4. Reschedule (F2, API only until the JSP button is added): the Appointment folder's requests
-   34–49 cover reschedule against the collection's confirmed booking, or call
-   `PUT /api/appointments/{id}/reschedule` with `{"new_slot_id": N}` for any `CONFIRMED`
-   appointment and a free slot of the same doctor. The old slot becomes `AVAILABLE`, the new slot
-   `BOOKED`, the appointment stays `CONFIRMED`, the invoice total is unchanged and the Notification
-   console prints `RESCHEDULED` (2 log rows).
+4. Reschedule (F2 bonus): in **My appointments**, click **Reschedule** on a `CONFIRMED`
+   appointment, choose another available time with the same doctor, and confirm. Back on
+   **My appointments** the new date/time is shown, the old slot reappears on the doctor's slots
+   page, the new slot disappears, the invoice total is unchanged, and the Notification console
+   prints `RESCHEDULED` (2 log rows). The same flow is covered by the Appointment folder's
+   reschedule requests in Postman, or directly with
+   `PUT /api/appointments/{id}/reschedule` and `{"new_slot_id": N}`.
 5. Notification console (`docker compose logs -f notification`): a booking prints EMAIL + SMS with
    `MediBook-4`; cancel prints `CANCELLED`; complete prints `COMPLETED`; reschedule prints
    `RESCHEDULED`. Each successful send inserts exactly **2** rows (`EMAIL`, `SMS`) in
    `notification_log`.
-6. Postman/Newman: run the Happy path folder or the whole collection (114 requests, 114 assertions).
+6. Postman/Newman: run the Happy path folder or the whole collection (124 requests, 124 assertions).
 7. Failure demo: `docker compose stop billing`, then try to book a slot → friendly `503` page and
    the slot stays `AVAILABLE` (the appointment row is `CANCELLED` with no invoice). Restart with
    `docker compose start billing`; see the [failure handling table](#failure-handling-prd-166) for
@@ -363,8 +399,9 @@ Re-running the script tops up visits to the target if needed.
 - **D5 / §14.6:** Appointment lists return canonical objects; the JSP enriches with doctor/slot/patient per row. The F1 endpoint returns a `slot` object (FR-FEA-01).
 - **D7:** If both `patient_id` and `doctor_id`+`date` are sent to `GET /api/appointments`, `patient_id` wins.
 - **D9:** Rescheduling to the current slot returns `400 VALIDATION_ERROR`.
+- **Reservation conflicts:** a patient (across doctors) and a doctor (across patients) may each hold at most one `CONFIRMED` appointment per 30-minute window. `book` and `reschedule` return `409 RESERVATION_CONFLICT`; the check is serialized with MySQL `GET_LOCK` per patient and per doctor/date so concurrent requests cannot create overlapping appointments.
 - **D10:** `CANCELLED`, `COMPLETED` and `RESCHEDULED` notifications keep the two-line EMAIL/SMS shape and omit the amount; `CONFIRMED` includes the invoice total.
-- **F2 reschedule (bonus):** `PUT /api/appointments/{id}/reschedule` is implemented with the PRD §15.2 order, Postman coverage and the failure matrix. The invoice is unchanged and notification failure is tolerated. The JSP Reschedule button (FR-FEA-04 / FR-WEB-08) is the remaining web-app task; until it lands, demonstrate F2 with Postman.
+- **F2 reschedule (bonus):** `PUT /api/appointments/{id}/reschedule` is implemented with the PRD §15.2 order, Postman coverage and the failure matrix. The invoice is unchanged and notification failure is tolerated. The UI flow is implemented too: **Reschedule** on `my-appointments.jsp` → `slots.jsp?doctor_id=X&reschedule=appointment_id` → confirm → `RescheduleServlet` → back to My appointments (FR-FEA-04 / FR-WEB-08).
 - **Doctor down during cancel:** the appointment becomes `CANCELLED` but its slot release is logged and the slot stays `BOOKED` until Doctor is available.
 - **Billing down during cancel:** the appointment becomes `CANCELLED` but the invoice stays `ISSUED` (D3).
 - **Patient visit call succeeded but appointment save failed:** a visit can be counted without `COMPLETED`; the error is logged. The normal path commits after a successful visit call.

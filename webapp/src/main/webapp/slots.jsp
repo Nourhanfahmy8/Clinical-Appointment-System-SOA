@@ -1,64 +1,90 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <fmt:setLocale value="en_US"/>
-<c:if test="${empty pageReady}"><c:redirect url="/doctors"/></c:if>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title><c:out value="${clinicName}"/> - Slots</title>
-    <style>
-        body { font-family: Arial, sans-serif; background:#f4f7fb; margin:0; }
-        header { background:#1d6fb8; color:#fff; padding:16px 32px; }
-        main { max-width:900px; margin:24px auto; padding:0 16px; }
-        .info { background:#fff; border-radius:10px; padding:16px; margin-bottom:20px;
-                box-shadow:0 1px 4px rgba(0,0,0,.12); }
-        .day { background:#fff; border-radius:10px; padding:16px; margin-bottom:16px;
-               box-shadow:0 1px 4px rgba(0,0,0,.12); }
-        .day h3 { margin:0 0 10px; }
-        .slot { display:inline-block; margin:4px 8px 4px 0; background:#e8f2fb; color:#1d6fb8;
-                padding:8px 14px; border-radius:6px; text-decoration:none; font-weight:bold; }
-        .slot:hover { background:#1d6fb8; color:#fff; }
-        a.back { color:#1d6fb8; text-decoration:none; }
-        .empty { color:#777; }
-        input, button { padding:7px 10px; font-size:15px; }
-    </style>
-</head>
-<body>
-<header style="display:flex;justify-content:space-between;align-items:center">
-    <h2><c:out value="${clinicName}"/> - Available Slots</h2>
-    <form action="${pageContext.request.contextPath}/logout" method="post" style="margin:0">
-        <button type="submit">Sign out</button>
-    </form>
-</header>
-<main>
-    <p><a class="back" href="${pageContext.request.contextPath}/doctors">&larr; Back to doctors</a></p>
-    <div class="info">
-        <h3><c:out value="${doctor.name}"/> - <c:out value="${doctor.specialty}"/></h3>
-        Room: <c:out value="${doctor.room}"/> |
-        Fee: <fmt:formatNumber value="${doctor.consultationFee}" minFractionDigits="2"
-                               maxFractionDigits="2" groupingUsed="false"/> EGP
+<c:if test="${empty pageReady}"><c:redirect url="${empty sessionScope.patient_id ? '/login' : '/doctors'}"/></c:if>
+<c:set var="pageTitle" value="Available times"/>
+<c:set var="activePage" value="doctors"/>
+<%@ include file="/WEB-INF/jspf/header.jspf" %>
+
+<div class="page-head">
+    <div>
+        <span class="eyebrow">Step 2 of 3</span>
+        <h1>Available times</h1>
+        <p class="lede">
+            <strong><c:out value="${doctor.name}"/></strong> · <c:out value="${doctor.specialty}"/> ·
+            Room <c:out value="${doctor.room}"/> ·
+            <fmt:formatNumber value="${doctor.consultationFee}" minFractionDigits="2"
+                              maxFractionDigits="2" groupingUsed="false"/> EGP consultation
+        </p>
     </div>
-    <form action="${pageContext.request.contextPath}/slots" method="get" style="margin-bottom:20px">
+    <div class="actions">
+        <a class="btn btn-ghost" href="${pageContext.request.contextPath}/doctors">Back to doctors</a>
+        <a class="btn btn-ghost" href="${pageContext.request.contextPath}/my-appointments">My appointments</a>
+    </div>
+</div>
+
+<c:if test="${not empty rescheduleAppointmentId}">
+    <div class="alert alert-info">
+        You are choosing a new time for appointment <strong>#<c:out value="${rescheduleAppointmentId}"/></strong>.
+        The current time stays booked until you confirm the move.
+        <a href="${pageContext.request.contextPath}/my-appointments">Keep the current time</a>
+    </div>
+</c:if>
+
+<div class="card">
+    <form class="filters" action="${pageContext.request.contextPath}/slots" method="get">
         <input type="hidden" name="doctor_id" value="${doctor.doctorId}">
-        <label for="date">Date:</label>
-        <input type="date" id="date" name="date" value="${selectedDate}">
-        <button type="submit">Filter</button>
-        <a class="back" href="${pageContext.request.contextPath}/slots?doctor_id=${doctor.doctorId}">Show all</a>
-    </form>
-    <c:if test="${empty slotsByDate}">
-        <p class="empty">No available slots.</p>
-    </c:if>
-    <c:forEach var="entry" items="${slotsByDate}">
-        <div class="day">
-            <h3><c:out value="${entry.key}"/></h3>
-            <c:forEach var="s" items="${entry.value}">
-                <a class="slot" style="text-decoration:none"
-                   href="${pageContext.request.contextPath}/quote?doctor_id=${s.doctorId}&amp;slot_id=${s.slotId}"><c:out value="${s.startTime}"/></a>
-            </c:forEach>
+        <c:if test="${not empty rescheduleAppointmentId}">
+            <input type="hidden" name="reschedule" value="${rescheduleAppointmentId}">
+        </c:if>
+        <div class="field">
+            <label for="date">Show one date</label>
+            <input type="date" id="date" name="date" value="<c:out value='${selectedDate}'/>">
         </div>
-    </c:forEach>
-</main>
-</body>
-</html>
+        <button class="btn btn-primary" type="submit">Show times</button>
+        <a class="btn btn-ghost" href="${pageContext.request.contextPath}/slots?doctor_id=${doctor.doctorId}<c:if test="${not empty rescheduleAppointmentId}">&amp;reschedule=${rescheduleAppointmentId}</c:if>">Show all dates</a>
+    </form>
+</div>
+
+<c:choose>
+    <c:when test="${empty slotsByDate}">
+        <div class="empty-state">
+            <h2>No open times</h2>
+            <p>There are no available slots for this selection. Try another date or choose a different doctor.</p>
+            <a class="btn btn-secondary" href="${pageContext.request.contextPath}/doctors">Choose another doctor</a>
+        </div>
+    </c:when>
+    <c:otherwise>
+        <c:forEach var="entry" items="${slotsByDate}">
+            <section class="card day-card">
+                <div class="section-title">
+                    <h2><c:out value="${entry.key}"/></h2>
+                    <span class="notice">${fn:length(entry.value)} time(s) available</span>
+                </div>
+                <div class="slot-list">
+                    <c:forEach var="s" items="${entry.value}">
+                        <c:choose>
+                            <c:when test="${not empty rescheduleAppointmentId}">
+                                <form class="slot-form" action="${pageContext.request.contextPath}/reschedule" method="post"
+                                      onsubmit="return confirm('Move this appointment to this time?');">
+                                    <input type="hidden" name="appointment_id" value="${rescheduleAppointmentId}">
+                                    <input type="hidden" name="new_slot_id" value="${s.slotId}">
+                                    <button class="slot" type="submit"><c:out value="${s.startTime}"/></button>
+                                </form>
+                            </c:when>
+                            <c:otherwise>
+                                <a class="slot" href="${pageContext.request.contextPath}/quote?doctor_id=${s.doctorId}&amp;slot_id=${s.slotId}">
+                                    <c:out value="${s.startTime}"/>
+                                </a>
+                            </c:otherwise>
+                        </c:choose>
+                    </c:forEach>
+                </div>
+            </section>
+        </c:forEach>
+    </c:otherwise>
+</c:choose>
+
+<%@ include file="/WEB-INF/jspf/footer.jspf" %>

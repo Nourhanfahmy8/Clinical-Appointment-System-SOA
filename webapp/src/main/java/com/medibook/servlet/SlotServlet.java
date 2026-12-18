@@ -1,6 +1,7 @@
 package com.medibook.servlet;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import com.medibook.model.Appointment;
 import com.medibook.model.Doctor;
 import com.medibook.model.Slot;
 import com.medibook.util.ApiClient;
@@ -37,8 +38,42 @@ public class SlotServlet extends HttpServlet {
             WebUtil.showError(req, resp, "Date must be in the format YYYY-MM-DD");
             return;
         }
-        String base = AppConfig.get("doctor.service.url");
+        String rescheduleId = req.getParameter("reschedule");
+        if (rescheduleId != null && !rescheduleId.isEmpty()
+                && !WebUtil.isPositiveId(rescheduleId)) {
+            WebUtil.showError(req, resp, "Please choose a valid appointment to reschedule");
+            return;
+        }
+        String base = AppConfig.serviceUrl("doctor.service.url");
         try {
+            if (rescheduleId != null && !rescheduleId.isEmpty()) {
+                ApiResponse appointmentRes = ApiClient.get(
+                        AppConfig.serviceUrl("appointment.service.url")
+                                + "/api/appointments/" + rescheduleId);
+                if (!appointmentRes.isOk()) {
+                    WebUtil.showError(req, resp, appointmentRes.errorMessage());
+                    return;
+                }
+                Appointment appointment =
+                        gson.fromJson(appointmentRes.getBody(), Appointment.class);
+                int patientId = (Integer) req.getSession().getAttribute("patient_id");
+                if (appointment.getPatientId() != patientId) {
+                    WebUtil.showError(req, resp, "That appointment does not belong to you");
+                    return;
+                }
+                if (appointment.getDoctorId() != Integer.parseInt(doctorId)) {
+                    WebUtil.showError(req, resp,
+                            "The new time must be with the same doctor");
+                    return;
+                }
+                if (!"CONFIRMED".equals(appointment.getStatus())) {
+                    WebUtil.showError(req, resp,
+                            "Only a confirmed appointment can be rescheduled");
+                    return;
+                }
+                req.setAttribute("rescheduleAppointmentId", appointment.getAppointmentId());
+            }
+
             ApiResponse docRes = ApiClient.get(base + "/api/doctors/" + doctorId);
             if (!docRes.isOk()) {
                 WebUtil.showError(req, resp, docRes.errorMessage());

@@ -7,8 +7,13 @@ import java.io.IOException;
 
 public final class WebUtil {
     public static final String UNAVAILABLE =
-            "This service is temporarily unavailable, please try again";
+            "This service is temporarily unavailable, please try again.";
     private WebUtil() {}
+
+    public static boolean isPositiveId(String value) {
+        return value != null && value.matches("[1-9]\\d{0,8}");
+    }
+
     /** Returns false (and redirects to login) if nobody is logged in. */
     public static boolean requireLogin(HttpServletRequest req, HttpServletResponse resp)
             throws IOException {
@@ -23,6 +28,7 @@ public final class WebUtil {
             throws ServletException, IOException {
         req.setAttribute("errorMessage", message);
         req.setAttribute("clinicName", AppConfig.clinicName());
+        req.setAttribute("pageTitle", "Something went wrong");
         req.getRequestDispatcher("/error.jsp").forward(req, resp);
     }
 }

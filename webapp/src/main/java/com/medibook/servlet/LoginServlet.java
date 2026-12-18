@@ -7,6 +7,7 @@ import com.medibook.util.ApiClient;
 import com.medibook.util.ApiClient.ApiResponse;
 import com.medibook.util.ApiClient.ServiceUnavailableException;
 import com.medibook.util.AppConfig;
+import com.medibook.util.WebUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -49,7 +50,7 @@ public class LoginServlet extends HttpServlet {
         body.put("password", password);
 
         try {
-            ApiResponse result = ApiClient.post(AppConfig.get("patient.service.url")
+            ApiResponse result = ApiClient.post(AppConfig.serviceUrl("patient.service.url")
                     + "/api/patients/login", gson.toJson(body));
             if (result.getStatus() == 200) {
                 JsonObject patient = JsonParser.parseString(result.getBody()).getAsJsonObject();
@@ -62,7 +63,7 @@ public class LoginServlet extends HttpServlet {
             }
             req.setAttribute("authError", result.errorMessage());
         } catch (ServiceUnavailableException e) {
-            req.setAttribute("authError", "The Patient service is temporarily unavailable. Please try again.");
+            req.setAttribute("authError", WebUtil.UNAVAILABLE);
         } catch (RuntimeException e) {
             req.setAttribute("authError", "The Patient service returned an unexpected response.");
         }

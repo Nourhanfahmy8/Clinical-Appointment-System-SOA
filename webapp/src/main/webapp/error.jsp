@@ -1,26 +1,28 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><c:out value="${clinicName}"/> - Service message</title>
-    <style>
-        body{font-family:Arial,sans-serif;background:#f4f7fb;margin:0;color:#18324b}
-        header{background:#1d6fb8;color:#fff;padding:18px 32px}
-        main{max-width:620px;margin:48px auto;padding:28px;background:#fff;border-radius:12px}
-        .message{padding:14px;background:#fff0ef;border-radius:6px;color:#8d2a22}
-        a{color:#1d6fb8}
-    </style>
-</head>
-<body>
-<header><strong><c:out value="${clinicName}"/></strong></header>
-<main>
-    <h1>We could not complete that request</h1>
-    <p class="message"><c:out value="${errorMessage}"/></p>
-    <p><a href="${pageContext.request.contextPath}/doctors">Back to doctors</a> ·
-       <a href="${pageContext.request.contextPath}/login">Sign in</a></p>
-</main>
-</body>
-</html>
+<c:if test="${empty errorMessage}">
+    <c:redirect url="${empty sessionScope.patient_id ? '/login' : '/doctors'}"/>
+</c:if>
+<c:set var="pageTitle" value="Something went wrong"/>
+<%@ include file="/WEB-INF/jspf/header.jspf" %>
+
+<div class="error-wrap">
+    <section class="card">
+        <span class="eyebrow">Please try again</span>
+        <h1>We could not complete that request</h1>
+        <p class="lede">The service explained what happened:</p>
+        <div class="alert alert-error" role="alert"><c:out value="${errorMessage}"/></div>
+        <div class="actions">
+            <a class="btn btn-primary" href="${pageContext.request.contextPath}/doctors">Back to doctors</a>
+            <c:if test="${not empty sessionScope.patient_id}">
+                <a class="btn btn-secondary" href="${pageContext.request.contextPath}/my-appointments">My appointments</a>
+                <a class="btn btn-ghost" href="${pageContext.request.contextPath}/doctor">Doctor dashboard</a>
+            </c:if>
+            <c:if test="${empty sessionScope.patient_id}">
+                <a class="btn btn-ghost" href="${pageContext.request.contextPath}/login">Sign in</a>
+            </c:if>
+        </div>
+    </section>
+</div>
+
+<%@ include file="/WEB-INF/jspf/footer.jspf" %>

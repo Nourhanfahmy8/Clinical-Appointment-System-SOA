@@ -31,9 +31,15 @@ DB = {
 }
 
 # --- Services this one calls (timeout 3s, PRD 8.4) ---
-PATIENT_URL      = env("PATIENT_URL", "http://localhost:5004")
-DOCTOR_URL       = env("DOCTOR_URL", "http://localhost:5002")
-BILLING_URL      = env("BILLING_URL", "http://localhost:5003")
-NOTIFICATION_URL = env("NOTIFICATION_URL", "http://localhost:5005")
+PATIENT_URL      = env("PATIENT_URL", "http://127.0.0.1:5004")
+DOCTOR_URL       = env("DOCTOR_URL", "http://127.0.0.1:5002")
+BILLING_URL      = env("BILLING_URL", "http://127.0.0.1:5003")
+NOTIFICATION_URL = env("NOTIFICATION_URL", "http://127.0.0.1:5005")
 
 HTTP_TIMEOUT = 3
+
+# Slots are 30-minute windows (PRD Appendix F). Overlapping windows cannot be
+# reserved for the same patient (across doctors) or for the same doctor
+# (across patients). Named locks serialize the conflict check + reserve + save.
+SLOT_DURATION_MINUTES = 30
+LOCK_TIMEOUT = 5

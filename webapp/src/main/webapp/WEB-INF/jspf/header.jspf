@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><c:if test="${not empty pageTitle}"><c:out value="${pageTitle}"/> · </c:if><c:out value="${clinicName}"/></title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="${pageContext.request.contextPath}/${empty sessionScope.patient_id ? 'login' : 'doctors'}">
+            <span class="brand-mark">M</span>
+            <span><c:out value="${clinicName}"/><small>Clinic appointments</small></span>
+        </a>
+        <c:if test="${empty hideNav and not empty sessionScope.patient_id}">
+            <nav class="nav" aria-label="Main navigation">
+                <a class="${activePage == 'doctors' ? 'active' : ''}"
+                   href="${pageContext.request.contextPath}/doctors">Doctors</a>
+                <a class="${activePage == 'appointments' ? 'active' : ''}"
+                   href="${pageContext.request.contextPath}/my-appointments">My appointments</a>
+                <a class="${activePage == 'dashboard' ? 'active' : ''}"
+                   href="${pageContext.request.contextPath}/doctor">Doctor dashboard</a>
+            </nav>
+            <div class="account">
+                <span>Hi, <c:out value="${sessionScope.patient_name}"/></span>
+                <form action="${pageContext.request.contextPath}/logout" method="post">
+                    <button class="btn btn-ghost btn-sm" type="submit">Sign out</button>
+                </form>
+            </div>
+        </c:if>
+    </div>
+</header>
+<main class="page">
