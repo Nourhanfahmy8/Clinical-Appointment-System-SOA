@@ -21,6 +21,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * GET /my-appointments - show the logged-in patient's profile, appointments, and actions.
+ */
 @WebServlet("/my-appointments")
 public class MyAppointmentsServlet extends HttpServlet {
     private final Gson gson = new Gson();

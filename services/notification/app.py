@@ -254,6 +254,7 @@ def log_notification(appointment_id, patient_id, notif_type,
 
 @app.post("/api/notifications/send")
 def send_notification():
+    """Build and log the EMAIL and SMS notification for an appointment event."""
     data = read_json_body()
     appointment_id = positive_id(data, "appointment_id")
     notif_type = notification_type(data)
@@ -322,6 +323,7 @@ def send_notification():
 
 @app.get("/api/notifications")
 def list_notifications():
+    """List notification log rows for a patient."""
     raw = request.args.get("patient_id")
     if raw is None:
         raise ApiError("VALIDATION_ERROR", "patient_id is required", 400)
@@ -344,6 +346,7 @@ def list_notifications():
 
 @app.get("/health")
 def health():
+    """Report service liveness."""
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
 
 

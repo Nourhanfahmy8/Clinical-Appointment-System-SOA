@@ -18,6 +18,10 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * GET /login - show the login form or redirect a signed-in patient.
+ * POST /login - authenticate through the Patient service and create a session.
+ */
 @WebServlet("/login")
 public class LoginServlet extends HttpServlet {
     private final Gson gson = new Gson();

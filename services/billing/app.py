@@ -204,11 +204,13 @@ def invoice_json(row):
 
 @app.get("/health")
 def health():
+    """Report service liveness."""
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
 
 
 @app.get("/api/billing/plans/<plan_code>")
 def get_plan(plan_code):
+    """Return one insurance plan by code."""
     conn = get_conn()
     try:
         cur = conn.cursor()
@@ -233,6 +235,7 @@ def get_plan(plan_code):
 
 @app.post("/api/billing/quote")
 def quote():
+    """Calculate the price breakdown for a patient and doctor."""
     data = read_json_body()
     patient_id = positive_id(data, "patient_id")
     doctor_id = positive_id(data, "doctor_id")
@@ -243,6 +246,7 @@ def quote():
 
 @app.post("/api/billing/invoices")
 def create_invoice():
+    """Create the invoice for a booked appointment."""
 
     data = read_json_body()
     appointment_id = positive_id(data, "appointment_id")
@@ -298,6 +302,7 @@ def create_invoice():
 
 @app.get("/api/billing/invoices/<appointment_id>")
 def get_invoice(appointment_id):
+    """Return the invoice for an appointment."""
     appointment_id = path_id(appointment_id, "appointment_id")
     row = find_invoice(appointment_id)
     if row is None:
@@ -307,6 +312,7 @@ def get_invoice(appointment_id):
 
 @app.put("/api/billing/invoices/<appointment_id>/cancel")
 def cancel_invoice(appointment_id):
+    """Cancel an issued invoice."""
     appointment_id = path_id(appointment_id, "appointment_id")
 
     conn = get_conn()

@@ -14,6 +14,10 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * GET /complete - redirect to the doctor dashboard.
+ * POST /complete - mark a confirmed appointment as completed.
+ */
 @WebServlet("/complete")
 public class CompleteServlet extends HttpServlet {
     @Override

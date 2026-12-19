@@ -14,6 +14,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
+/**
+ * GET /cancel - redirect to the patient's appointments.
+ * POST /cancel - cancel one of the logged-in patient's appointments.
+ */
 @WebServlet("/cancel")
 public class CancelServlet extends HttpServlet {
     private final Gson gson = new Gson();

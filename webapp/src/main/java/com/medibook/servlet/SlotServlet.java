@@ -20,6 +20,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+/**
+ * GET /slots - show a doctor's available slots; optionally prepare a reschedule.
+ */
 @WebServlet("/slots")
 public class SlotServlet extends HttpServlet {
     private static final Type SLOT_LIST = new TypeToken<List<Slot>>() {}.getType();

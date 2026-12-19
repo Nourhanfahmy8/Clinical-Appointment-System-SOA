@@ -16,6 +16,10 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * GET /reschedule - redirect to the patient's appointments.
+ * POST /reschedule - move one of the logged-in patient's appointments to a new slot.
+ */
 @WebServlet("/reschedule")
 public class RescheduleServlet extends HttpServlet {
     private final Gson gson = new Gson();

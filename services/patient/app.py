@@ -40,6 +40,7 @@ def get_conn():
 
 @app.post("/api/patients/register")
 def register_patient():
+    """Register a patient and optionally validate the insurance plan with Billing."""
 
     # receive the patients information from the request body
     data = request.get_json(silent=True)
@@ -176,6 +177,7 @@ def register_patient():
 
 @app.post("/api/patients/login")
 def login_patient():
+    """Verify patient credentials and return the patient id and name."""
 
     # receives the patients info from the request body
     data = request.get_json(silent=True)
@@ -237,6 +239,7 @@ def login_patient():
 
 @app.get("/api/patients/<int:patient_id>")
 def get_patient(patient_id):
+    """Return a patient profile without the password hash."""
 
     conn = None
     cursor = None
@@ -274,6 +277,7 @@ def get_patient(patient_id):
 
 @app.put("/api/patients/<int:patient_id>/visits")
 def add_visit(patient_id):
+    """Add one completed visit to a patient."""
 
     conn = None
     cursor = None
@@ -330,6 +334,7 @@ def add_visit(patient_id):
       
 @app.get("/api/patients/<int:patient_id>/appointments")
 def get_patient_appointments(patient_id):
+    """Return a patient profile together with all of their appointments."""
 
     conn = None
     cursor = None
@@ -414,6 +419,7 @@ def get_patient_appointments(patient_id):
           
 @app.get("/health")
 def health():
+    """Report service liveness."""
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
 
 

@@ -17,6 +17,9 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * GET /quote - show the booking summary and price quote for a doctor and slot.
+ */
 @WebServlet("/quote")
 public class QuoteServlet extends HttpServlet {
     private final Gson gson = new Gson();

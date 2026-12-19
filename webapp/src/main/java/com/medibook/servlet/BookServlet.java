@@ -15,6 +15,10 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * GET /book - redirect to the doctor list.
+ * POST /book - book an appointment and render the confirmation page.
+ */
 @WebServlet("/book")
 public class BookServlet extends HttpServlet {
     private final Gson gson = new Gson();

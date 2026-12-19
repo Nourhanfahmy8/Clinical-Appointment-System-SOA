@@ -32,6 +32,7 @@ def get_conn():
 
 @app.get("/api/doctors")
 def list_doctors():
+    """List doctors, optionally filtered by specialty."""
     specialty = request.args.get("specialty")   # optional filter from ?specialty=ENT
     conn = get_conn()
     try:
@@ -54,6 +55,7 @@ def list_doctors():
 
 @app.get("/api/doctors/<doctor_id>")
 def get_doctor(doctor_id):
+    """Return one doctor by id."""
     if not doctor_id.isdigit() or int(doctor_id) <= 0:
         return error("VALIDATION_ERROR", "doctor_id must be a positive integer", 400)
 
@@ -74,6 +76,7 @@ def get_doctor(doctor_id):
 
 @app.get("/api/doctors/<doctor_id>/slots")
 def doctor_slots(doctor_id):
+    """List a doctor's available slots, optionally for one date."""
     if not doctor_id.isdigit() or int(doctor_id) <= 0:
         return error("VALIDATION_ERROR", "doctor_id must be a positive integer", 400)
     doctor_id = int(doctor_id)
@@ -120,6 +123,7 @@ def doctor_slots(doctor_id):
 
 @app.get("/api/slots/<slot_id>")
 def get_slot(slot_id):
+    """Return one slot by id."""
     if not slot_id.isdigit() or int(slot_id) <= 0:
         return error("VALIDATION_ERROR", "slot_id must be a positive integer", 400)
     slot_id = int(slot_id)
@@ -142,6 +146,7 @@ def get_slot(slot_id):
 
 @app.put("/api/slots/<slot_id>/reserve")
 def reserve_slot(slot_id):
+    """Atomically mark an available slot as booked."""
     if not slot_id.isdigit() or int(slot_id) <= 0:
         return error("VALIDATION_ERROR", "slot_id must be a positive integer", 400)
     slot_id = int(slot_id)
@@ -168,6 +173,7 @@ def reserve_slot(slot_id):
 
 @app.put("/api/slots/<slot_id>/release")
 def release_slot(slot_id):
+    """Mark a booked slot as available."""
     if not slot_id.isdigit() or int(slot_id) <= 0:
         return error("VALIDATION_ERROR", "slot_id must be a positive integer", 400)
     slot_id = int(slot_id)
@@ -192,6 +198,7 @@ def release_slot(slot_id):
 
 @app.get("/health")
 def health():
+    """Report service liveness."""
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
 
 @app.errorhandler(Exception)

@@ -24,6 +24,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 
+/**
+ * GET /doctor - show one doctor's appointments for a date and completion actions.
+ */
 @WebServlet("/doctor")
 public class DoctorDashboardServlet extends HttpServlet {
     private static final Type DOCTOR_LIST = new TypeToken<List<Doctor>>() {}.getType();

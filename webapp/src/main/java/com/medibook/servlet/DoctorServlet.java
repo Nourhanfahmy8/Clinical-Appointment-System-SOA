@@ -20,6 +20,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
+/**
+ * GET /doctors - list doctors, optionally filtered by specialty.
+ */
 @WebServlet("/doctors")
 public class DoctorServlet extends HttpServlet {
     private static final Type DOCTOR_LIST = new TypeToken<List<Doctor>>() {}.getType();

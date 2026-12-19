@@ -398,6 +398,7 @@ def check_reservation_conflicts(patient_id, doctor_id, candidate_slot,
 
 @app.post("/api/appointments/book")
 def book_appointment():
+    """Book an available slot, create the appointment and invoice, and notify the patient."""
     data = read_json_body()
     patient_id = positive_id(data, "patient_id")
     doctor_id = positive_id(data, "doctor_id")
@@ -523,6 +524,7 @@ def book_appointment():
 
 @app.get("/api/appointments/<appointment_id>")
 def get_appointment(appointment_id):
+    """Return one appointment by id."""
     appointment_id = path_id(appointment_id, "appointment_id")
     row = find_appointment(appointment_id)
     if row is None:
@@ -532,6 +534,7 @@ def get_appointment(appointment_id):
 
 @app.put("/api/appointments/<appointment_id>/cancel")
 def cancel_appointment(appointment_id):
+    """Cancel a confirmed appointment, release its slot, cancel its invoice, and notify the patient."""
     appointment_id = path_id(appointment_id, "appointment_id")
     row = find_appointment(appointment_id)
     if row is None:
@@ -568,6 +571,7 @@ def cancel_appointment(appointment_id):
 
 @app.put("/api/appointments/<appointment_id>/complete")
 def complete_appointment(appointment_id):
+    """Complete a confirmed appointment and add one completed visit to the patient."""
     appointment_id = path_id(appointment_id, "appointment_id")
     row = find_appointment(appointment_id)
     if row is None:
@@ -620,6 +624,7 @@ def complete_appointment(appointment_id):
 
 @app.put("/api/appointments/<appointment_id>/reschedule")
 def reschedule_appointment(appointment_id):
+    """Move a confirmed appointment to another available slot for the same doctor."""
     appointment_id = path_id(appointment_id, "appointment_id")
     data = read_json_body()
     new_slot_id = positive_id(data, "new_slot_id")
@@ -756,6 +761,7 @@ def reschedule_appointment(appointment_id):
 
 @app.get("/api/appointments")
 def list_appointments():
+    """List appointments by patient, or by doctor and date."""
     patient_raw = request.args.get("patient_id")
     if patient_raw is not None:
         patient_id = path_id(patient_raw, "patient_id")
@@ -813,6 +819,7 @@ def list_appointments():
 
 @app.get("/health")
 def health():
+    """Report service liveness."""
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"})
 
 

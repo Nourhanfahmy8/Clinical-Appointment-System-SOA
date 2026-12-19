@@ -7,6 +7,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 
+/**
+ * POST /logout - invalidate the session and redirect to the login page.
+ */
 @WebServlet("/logout")
 public class LogoutServlet extends HttpServlet {
     @Override

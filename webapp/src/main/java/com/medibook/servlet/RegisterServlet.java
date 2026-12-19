@@ -15,6 +15,10 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * GET /register - show the registration form.
+ * POST /register - register a patient through the Patient service.
+ */
 @WebServlet("/register")
 public class RegisterServlet extends HttpServlet {
     private final Gson gson = new Gson();
